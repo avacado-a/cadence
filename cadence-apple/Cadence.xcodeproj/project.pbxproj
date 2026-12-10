@@ -1,0 +1,526 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		029CD337034A2FD6BB52B452 /* StreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 342426F97DD94BB12B088F05 /* StreamResolver.swift */; };
+		02AF236C0934A3F315DB2F6A /* CadenceAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCBDC4A22E0B7DBFE0D55110 /* CadenceAudioEngine.swift */; };
+		264371F5874FB7B9DB065B1C /* HaloVisualizerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB6476D6A1B8A81614B2148D /* HaloVisualizerView.swift */; };
+		45F4CAD7307FEE5F02C8EE76 /* BrowseAndDetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C161B8BDC9340BEB8C810B24 /* BrowseAndDetailViews.swift */; };
+		53C6F11B094E45487A60DC10 /* WebViewStreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A923F891B563E51E24730DBA /* WebViewStreamResolver.swift */; };
+		60386BE1FB1817D655B85B1E /* LyricsAndSponsorClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE172805379E1429833B85C /* LyricsAndSponsorClient.swift */; };
+		7068FBAE293D2A4E49B36C53 /* KineticStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43B8289F19D23A70F3CD654C /* KineticStageView.swift */; };
+		7F488CC1FA83CEF87CF00909 /* CadenceAppleApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0821D5066E9E425D13C71821 /* CadenceAppleApp.swift */; };
+		8594143AFE1B610387C018E1 /* NowPlayingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1B6363650171F56AF5C2AA9 /* NowPlayingView.swift */; };
+		85A34263FE14D8F48AB725CF /* YtmClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2D1F4AF8B6CF547CCA3553 /* YtmClient.swift */; };
+		92ECE78E154F275D0CED53E1 /* CadenceConnectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F39011688CADDBBC21D42B67 /* CadenceConnectClient.swift */; };
+		9ABDCC27AD02B6383D5901CB /* ConnectDevicesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A24FA5B20CC70627C80A5384 /* ConnectDevicesSheet.swift */; };
+		BE723A5609A2A1A264209089 /* AuthStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0EE230E09C20622C1E236D /* AuthStore.swift */; };
+		C094538497E774971DBC8ACF /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65057ECAD0B4CF29198CFF2 /* SignInView.swift */; };
+		CB9B9A2FDF352FD5BBCBE18D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 20DCA377A40A3DBA5F7B034D /* Assets.xcassets */; };
+		D5087E60A897292A1F0744FB /* CadenceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB1ED2D71DDDFF44B3D674A6 /* CadenceModels.swift */; };
+		D85B3C9A1A36918265236EB2 /* CadenceContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B2D552BC30E79755D4618F2 /* CadenceContainer.swift */; };
+		F50053A4FA71F1C25CC38DBF /* CadenceIntroOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96C6B10420BD2C8017586A3 /* CadenceIntroOverlay.swift */; };
+		F9944206A27C1AF28CD4CFA2 /* CadenceAppleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AED407D94DF4C7951B0A402 /* CadenceAppleTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		690B1C47F49DC7098F27DBE4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9FA114BF81E88A4D01B65D31 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1D9D0CF3C214130166213D80;
+			remoteInfo = Cadence;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0821D5066E9E425D13C71821 /* CadenceAppleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceAppleApp.swift; sourceTree = "<group>"; };
+		20DCA377A40A3DBA5F7B034D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		2747B5C0BD75EFECA1D2569B /* Cadence.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Cadence.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		342426F97DD94BB12B088F05 /* StreamResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamResolver.swift; sourceTree = "<group>"; };
+		43B8289F19D23A70F3CD654C /* KineticStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KineticStageView.swift; sourceTree = "<group>"; };
+		53DC5566E2688823A894040D /* CadenceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CadenceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7C0EE230E09C20622C1E236D /* AuthStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthStore.swift; sourceTree = "<group>"; };
+		7EE172805379E1429833B85C /* LyricsAndSponsorClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricsAndSponsorClient.swift; sourceTree = "<group>"; };
+		8AED407D94DF4C7951B0A402 /* CadenceAppleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceAppleTests.swift; sourceTree = "<group>"; };
+		9B2D552BC30E79755D4618F2 /* CadenceContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceContainer.swift; sourceTree = "<group>"; };
+		A24FA5B20CC70627C80A5384 /* ConnectDevicesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectDevicesSheet.swift; sourceTree = "<group>"; };
+		A923F891B563E51E24730DBA /* WebViewStreamResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewStreamResolver.swift; sourceTree = "<group>"; };
+		A96C6B10420BD2C8017586A3 /* CadenceIntroOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceIntroOverlay.swift; sourceTree = "<group>"; };
+		AB6476D6A1B8A81614B2148D /* HaloVisualizerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HaloVisualizerView.swift; sourceTree = "<group>"; };
+		C161B8BDC9340BEB8C810B24 /* BrowseAndDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseAndDetailViews.swift; sourceTree = "<group>"; };
+		CCBDC4A22E0B7DBFE0D55110 /* CadenceAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceAudioEngine.swift; sourceTree = "<group>"; };
+		D1B6363650171F56AF5C2AA9 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
+		D65057ECAD0B4CF29198CFF2 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		EB1ED2D71DDDFF44B3D674A6 /* CadenceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceModels.swift; sourceTree = "<group>"; };
+		EE2D1F4AF8B6CF547CCA3553 /* YtmClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YtmClient.swift; sourceTree = "<group>"; };
+		F39011688CADDBBC21D42B67 /* CadenceConnectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceConnectClient.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		337630C70697B50BABBB3AD9 /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				7C0EE230E09C20622C1E236D /* AuthStore.swift */,
+			);
+			path = Auth;
+			sourceTree = "<group>";
+		};
+		6A9F1C3B6267176F20AE4B03 = {
+			isa = PBXGroup;
+			children = (
+				C6537590FF0355D3BBEE48F4 /* Shared */,
+				B047DFEDF445B494EFA692A8 /* Tests */,
+				ADFE63F9A7B11522B6C8E81A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		8D82168B726B74C25AA51949 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				EB1ED2D71DDDFF44B3D674A6 /* CadenceModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		93AB642D82865FD0DE5CED32 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				A96C6B10420BD2C8017586A3 /* CadenceIntroOverlay.swift */,
+				A24FA5B20CC70627C80A5384 /* ConnectDevicesSheet.swift */,
+				AB6476D6A1B8A81614B2148D /* HaloVisualizerView.swift */,
+				43B8289F19D23A70F3CD654C /* KineticStageView.swift */,
+				D1B6363650171F56AF5C2AA9 /* NowPlayingView.swift */,
+				D65057ECAD0B4CF29198CFF2 /* SignInView.swift */,
+				B7A8563E359331CAC22586E5 /* Screens */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		ADFE63F9A7B11522B6C8E81A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				2747B5C0BD75EFECA1D2569B /* Cadence.app */,
+				53DC5566E2688823A894040D /* CadenceTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B047DFEDF445B494EFA692A8 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				8AED407D94DF4C7951B0A402 /* CadenceAppleTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		B7A8563E359331CAC22586E5 /* Screens */ = {
+			isa = PBXGroup;
+			children = (
+				C161B8BDC9340BEB8C810B24 /* BrowseAndDetailViews.swift */,
+			);
+			path = Screens;
+			sourceTree = "<group>";
+		};
+		C6537590FF0355D3BBEE48F4 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				20DCA377A40A3DBA5F7B034D /* Assets.xcassets */,
+				0821D5066E9E425D13C71821 /* CadenceAppleApp.swift */,
+				9B2D552BC30E79755D4618F2 /* CadenceContainer.swift */,
+				FC6C8E9280A6B07111543FD3 /* Audio */,
+				337630C70697B50BABBB3AD9 /* Auth */,
+				8D82168B726B74C25AA51949 /* Models */,
+				D2FA25DE2595C30B97C844E5 /* Network */,
+				93AB642D82865FD0DE5CED32 /* UI */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		D2FA25DE2595C30B97C844E5 /* Network */ = {
+			isa = PBXGroup;
+			children = (
+				F39011688CADDBBC21D42B67 /* CadenceConnectClient.swift */,
+				7EE172805379E1429833B85C /* LyricsAndSponsorClient.swift */,
+				342426F97DD94BB12B088F05 /* StreamResolver.swift */,
+				A923F891B563E51E24730DBA /* WebViewStreamResolver.swift */,
+				EE2D1F4AF8B6CF547CCA3553 /* YtmClient.swift */,
+			);
+			path = Network;
+			sourceTree = "<group>";
+		};
+		FC6C8E9280A6B07111543FD3 /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				CCBDC4A22E0B7DBFE0D55110 /* CadenceAudioEngine.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1D9D0CF3C214130166213D80 /* Cadence */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07126B28B5B904C139BBD128 /* Build configuration list for PBXNativeTarget "Cadence" */;
+			buildPhases = (
+				1F5350DE3B53E65CAAF89D1D /* Sources */,
+				BFA5A0EE784FE6F59E5E0293 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Cadence;
+			packageProductDependencies = (
+			);
+			productName = Cadence;
+			productReference = 2747B5C0BD75EFECA1D2569B /* Cadence.app */;
+			productType = "com.apple.product-type.application";
+		};
+		3C958ED18FAE60638046C026 /* CadenceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 66B1F7C89C12897815378340 /* Build configuration list for PBXNativeTarget "CadenceTests" */;
+			buildPhases = (
+				94943CCF8CDAF6F711DB61FA /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EFC1C557A6F407EF2ED1660D /* PBXTargetDependency */,
+			);
+			name = CadenceTests;
+			packageProductDependencies = (
+			);
+			productName = CadenceTests;
+			productReference = 53DC5566E2688823A894040D /* CadenceTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9FA114BF81E88A4D01B65D31 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					1D9D0CF3C214130166213D80 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 6735F591880E2DF1BC393107 /* Build configuration list for PBXProject "Cadence" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 6A9F1C3B6267176F20AE4B03;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = ADFE63F9A7B11522B6C8E81A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1D9D0CF3C214130166213D80 /* Cadence */,
+				3C958ED18FAE60638046C026 /* CadenceTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		BFA5A0EE784FE6F59E5E0293 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB9B9A2FDF352FD5BBCBE18D /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1F5350DE3B53E65CAAF89D1D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BE723A5609A2A1A264209089 /* AuthStore.swift in Sources */,
+				45F4CAD7307FEE5F02C8EE76 /* BrowseAndDetailViews.swift in Sources */,
+				7F488CC1FA83CEF87CF00909 /* CadenceAppleApp.swift in Sources */,
+				02AF236C0934A3F315DB2F6A /* CadenceAudioEngine.swift in Sources */,
+				92ECE78E154F275D0CED53E1 /* CadenceConnectClient.swift in Sources */,
+				D85B3C9A1A36918265236EB2 /* CadenceContainer.swift in Sources */,
+				F50053A4FA71F1C25CC38DBF /* CadenceIntroOverlay.swift in Sources */,
+				D5087E60A897292A1F0744FB /* CadenceModels.swift in Sources */,
+				9ABDCC27AD02B6383D5901CB /* ConnectDevicesSheet.swift in Sources */,
+				264371F5874FB7B9DB065B1C /* HaloVisualizerView.swift in Sources */,
+				7068FBAE293D2A4E49B36C53 /* KineticStageView.swift in Sources */,
+				60386BE1FB1817D655B85B1E /* LyricsAndSponsorClient.swift in Sources */,
+				8594143AFE1B610387C018E1 /* NowPlayingView.swift in Sources */,
+				C094538497E774971DBC8ACF /* SignInView.swift in Sources */,
+				029CD337034A2FD6BB52B452 /* StreamResolver.swift in Sources */,
+				53C6F11B094E45487A60DC10 /* WebViewStreamResolver.swift in Sources */,
+				85A34263FE14D8F48AB725CF /* YtmClient.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		94943CCF8CDAF6F711DB61FA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F9944206A27C1AF28CD4CFA2 /* CadenceAppleTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EFC1C557A6F407EF2ED1660D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1D9D0CF3C214130166213D80 /* Cadence */;
+			targetProxy = 690B1C47F49DC7098F27DBE4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0AC6D37A18265C6868E862C8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = macOS.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.cadence.music.apple;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		66FA57B5F57FFDBD1C1E8963 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = macOS.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_TESTABILITY = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.cadence.music.apple;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		9DBE9E0079A7DB194A03BF0C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Release;
+		};
+		A689E1BC11344A42CCA247B3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.cadence.music.CadenceTests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Cadence.app/Contents/MacOS/Cadence";
+			};
+			name = Debug;
+		};
+		C78721ED836CA881972A504D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Debug;
+		};
+		D702FB8328777E6F85191BAA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.cadence.music.CadenceTests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Cadence.app/Contents/MacOS/Cadence";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		07126B28B5B904C139BBD128 /* Build configuration list for PBXNativeTarget "Cadence" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0AC6D37A18265C6868E862C8 /* Debug */,
+				66FA57B5F57FFDBD1C1E8963 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		66B1F7C89C12897815378340 /* Build configuration list for PBXNativeTarget "CadenceTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A689E1BC11344A42CCA247B3 /* Debug */,
+				D702FB8328777E6F85191BAA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6735F591880E2DF1BC393107 /* Build configuration list for PBXProject "Cadence" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C78721ED836CA881972A504D /* Debug */,
+				9DBE9E0079A7DB194A03BF0C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 9FA114BF81E88A4D01B65D31 /* Project object */;
+}

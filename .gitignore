@@ -1,0 +1,32 @@
+# Ignore everything in parent workspace except Cadence
+/*
+!.gitignore
+!.github/
+!cadence/
+!cadence-apple/
+!cadence-connect/
+
+# OS & Editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# macOS / Xcode
+cadence-apple/dist/
+cadence-apple/build/
+*.ipa
+*.xcarchive
+*.dSYM
+
+# Android / Gradle
+cadence/.gradle/
+cadence/app/build/
+cadence/build/
+cadence/local.properties
+*.apk
+*.aab
+
+# Cloudflare Worker / Node
+cadence-connect/node_modules/
+cadence-connect/.wrangler/

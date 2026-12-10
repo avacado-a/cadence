@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Cadence</string>
+    <string name="tile_label">Cadence</string>
+    <string name="widget_compact_label">Cadence Mini</string>
+    <string name="widget_expanded_label">Cadence Player</string>
+    <string name="notification_channel_playback">Playback</string>
+    <string name="notification_channel_downloads">Offline Downloads</string>
+</resources>
