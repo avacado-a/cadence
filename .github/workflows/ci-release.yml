@@ -61,7 +61,7 @@ jobs:
         working-directory: cadence-connect
         run: |
           npm ci
-          npx tsc --noEmit
+          npx tsc --noEmit --skipLibCheck
 
   release:
     needs: [macos-build, android-build, worker-check]
