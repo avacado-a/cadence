@@ -38,7 +38,10 @@ class LyricsRepository(
                     .getOrNull()
                     ?.copy(offsetMs = entity.offsetMs)
             }
-            if (!forceRefresh && cachedDecoded != null &&
+            val isBrokenZeroSync = cachedDecoded != null &&
+                cachedDecoded.lines.size > 1 &&
+                cachedDecoded.lines.all { it.startTimeMs == 0L }
+            if (!forceRefresh && cachedDecoded != null && !isBrokenZeroSync &&
                 (cachedDecoded.isWordSynced || cachedDecoded.lines.any { it.words.isNotEmpty() })
             ) {
                 return@withContext cachedDecoded
@@ -123,7 +126,7 @@ class LyricsRepository(
 
     private fun fetchFromLyricsPlus(track: Track): SyncedLyrics? {
         val cleanedTitle = cleanTrackTitle(track.title)
-        val primaryArtist = track.artists.firstOrNull().orEmpty()
+        val primaryArtist = cleanArtistName(track.artists.firstOrNull().orEmpty())
         val durationSec = (track.durationMs / 1000L).takeIf { it > 0 }
         val url = buildString {
             append("https://lyricsplus.binimum.org/v2/lyrics/get?title=").append(Uri.encode(cleanedTitle))
@@ -185,6 +188,11 @@ class LyricsRepository(
                 lines.add(LyricLine(startTimeMs = lineStart, endTimeMs = lineEnd, text = text, words = words))
             }
             if (lines.isEmpty()) return null
+            val lyricsType = root.str("type").orEmpty()
+            val hasTimestamps = lines.any { it.startTimeMs > 0L }
+            if (lyricsType.equals("Unsynced", ignoreCase = true) || (lines.size > 1 && !hasTimestamps)) {
+                return null
+            }
             val hasWords = lines.any { it.words.isNotEmpty() }
             return SyncedLyrics(
                 trackId = track.id,
@@ -226,7 +234,7 @@ class LyricsRepository(
     }
 
     private fun fetchFromLrclib(track: Track): SyncedLyrics? {
-        val primaryArtist = track.artists.firstOrNull().orEmpty()
+        val primaryArtist = cleanArtistName(track.artists.firstOrNull().orEmpty())
         val durationSec = (track.durationMs / 1000L).takeIf { it > 0 }
         val candidates = listOf(cleanTrackTitle(track.title), track.title).distinct()
 
@@ -249,9 +257,20 @@ class LyricsRepository(
                 if (!r.isSuccessful) return@use
                 val raw = r.body?.string() ?: return@use
                 val arr = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return@use
-                val first = arr.firstOrNull()?.jsonObject ?: return@use
-                val synced = first.str("syncedLyrics")
-                val plain = first.str("plainLyrics")
+                val objects = arr.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+                if (objects.isEmpty()) return@use
+                val syncedObjects = objects.filter { !it.str("syncedLyrics").isNullOrBlank() }
+                val pool = syncedObjects.ifEmpty { objects }
+                val best = if (durationSec != null) {
+                    pool.minByOrNull { obj ->
+                        val d = obj["duration"]?.jsonPrimitive?.content?.toDoubleOrNull()?.roundToLong() ?: 0L
+                        kotlin.math.abs(d - durationSec)
+                    } ?: pool.first()
+                } else {
+                    pool.first()
+                }
+                val synced = best.str("syncedLyrics")
+                val plain = best.str("plainLyrics")
                 when {
                     !synced.isNullOrBlank() -> return LrcParser.parse(track.id, "LRCLIB", synced)
                     !plain.isNullOrBlank() -> return SyncedLyrics(track.id, "LRCLIB", plainLyrics = plain)
@@ -269,6 +288,14 @@ class LyricsRepository(
 
         fun cleanTrackTitle(title: String): String =
             title.replace(noiseSuffixRegex, "").trim().ifBlank { title }
+
+        private val artistNoiseRegex = Regex(
+            """\s*(?:-\s*topic|vevo|official(?:\s+channel)?)$""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        fun cleanArtistName(artist: String): String =
+            artist.replace(artistNoiseRegex, "").trim().ifBlank { artist }
     }
 
     private fun queryLrclibSingle(url: String, trackId: String): SyncedLyrics? {

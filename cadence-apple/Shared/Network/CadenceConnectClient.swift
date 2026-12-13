@@ -209,6 +209,7 @@ final class CadenceConnectClient: ObservableObject {
         enrichedMeta["arch"] = "x86_64"
         #endif
         enrichedMeta["appVersion"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+        enrichedMeta["buildNumber"] = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
 
         let payload: [String: Any] = [
             "type": "debug_log",

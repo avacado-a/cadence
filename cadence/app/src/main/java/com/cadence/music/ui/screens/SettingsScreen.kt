@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cadence.music.AppContainer
+import com.cadence.music.BuildConfig
 import com.cadence.music.data.model.AudioCodecPref
 import com.cadence.music.data.model.AudioQualityTier
 import com.cadence.music.data.model.BufferProfile
@@ -193,6 +194,12 @@ fun SettingsScreen(
                                 title = "Background & Reliability",
                                 subtitle = "Unrestricted background play, Bluetooth & endless radio",
                                 onClick = { currentPage = SettingsPage.BACKGROUND },
+                            )
+                            Text(
+                                text = "Cadence ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp, start = 4.dp),
                             )
                         }
                     }

@@ -1,6 +1,7 @@
 # Ignore everything in parent workspace except Cadence
 /*
 !.gitignore
+!VERSION
 !.github/
 !cadence/
 !cadence-apple/

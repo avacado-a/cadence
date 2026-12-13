@@ -502,6 +502,16 @@ struct SettingsView: View {
                         container.syncConnectIfSignedIn()
                     }
             }
+            HStack {
+                Text("Version")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0v2"
+                let bld = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "2"
+                Text("\(ver) (\(bld))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

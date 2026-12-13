@@ -138,6 +138,11 @@ final class LyricsAndSponsorClient: @unchecked Sendable {
             lines.append(LyricLine(startMs: lineStart, endMs: lineEnd, text: text, words: words))
         }
         guard !lines.isEmpty else { return nil }
+        let lyricsType = (root["type"] as? String ?? "").lowercased()
+        let hasTimestamps = lines.contains { $0.startMs > 0 }
+        if lyricsType == "unsynced" || (lines.count > 1 && !hasTimestamps) {
+            return nil
+        }
         let hasWords = lines.contains { !$0.words.isEmpty }
         return LyricsData(lines: lines, isSynced: true, source: hasWords ? "Apple Music (Word-Synced)" : "LyricsPlus")
     }
