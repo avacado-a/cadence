@@ -256,6 +256,40 @@ enum AppThemeMode: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum StageLyricsStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case kineticWord = "KINETIC_WORD"
+    case karaokeLine = "KARAOKE_LINE"
+    case minimalist = "MINIMALIST"
+    case hidden = "HIDDEN"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .kineticWord: return "Kinetic 3-Word"
+        case .karaokeLine: return "Full Line Karaoke"
+        case .minimalist: return "Minimal Center"
+        case .hidden: return "Visualizer Only"
+        }
+    }
+}
+
+enum StageFontDesign: String, Codable, CaseIterable, Identifiable, Sendable {
+    case rounded = "ROUNDED"
+    case sans = "SANS"
+    case serif = "SERIF"
+    case monospaced = "MONOSPACED"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .rounded: return "Rounded"
+        case .sans: return "Modern Sans"
+        case .serif: return "Editorial Serif"
+        case .monospaced: return "Monospace"
+        }
+    }
+}
+
 enum EqPreset: String, Codable, CaseIterable, Identifiable, Sendable {
     case flat = "FLAT"
     case bassBoost = "BASS_BOOST"
@@ -341,6 +375,21 @@ struct AppSettings: Codable, Sendable {
     var showRomanization: Bool = true
     var lyricsFontScale: Float = 1.0
 
+    // Cinematic Stage & Live Desktop Wallpaper
+    var desktopWallpaperEnabled: Bool = false
+    var desktopWallpaperDim: Float = 0.25
+    var desktopWallpaperShowLyrics: Bool = true
+    var stageSceneStyle: String = "Aurora"
+    var stageAutoCycle: Bool = true
+    var stageCycleSeconds: Double = 14.0
+    var stageLyricsStyle: StageLyricsStyle = .kineticWord
+    var stageLyricsScale: Float = 1.0
+    var stageFontDesign: StageFontDesign = .rounded
+    var stageShowAlbumArtBackdrop: Bool = true
+    var stageBeatIntensity: Float = 1.0
+    var stageShowTrackWatermark: Bool = true
+    var stagePulseOverlayEnabled: Bool = true
+
     // Playback & Connect
     var autoplayEnabled: Bool = true
     var connectRelayUrl: String = "wss://cadence-connect.sidhparikh.workers.dev"
@@ -386,6 +435,20 @@ struct AppSettings: Codable, Sendable {
         swipeMiniPlayerToSkip = try c.decodeIfPresent(Bool.self, forKey: .swipeMiniPlayerToSkip) ?? true
         showRomanization = try c.decodeIfPresent(Bool.self, forKey: .showRomanization) ?? true
         lyricsFontScale = try c.decodeIfPresent(Float.self, forKey: .lyricsFontScale) ?? 1.0
+
+        desktopWallpaperEnabled = try c.decodeIfPresent(Bool.self, forKey: .desktopWallpaperEnabled) ?? false
+        desktopWallpaperDim = try c.decodeIfPresent(Float.self, forKey: .desktopWallpaperDim) ?? 0.25
+        desktopWallpaperShowLyrics = try c.decodeIfPresent(Bool.self, forKey: .desktopWallpaperShowLyrics) ?? true
+        stageSceneStyle = try c.decodeIfPresent(String.self, forKey: .stageSceneStyle) ?? "Aurora"
+        stageAutoCycle = try c.decodeIfPresent(Bool.self, forKey: .stageAutoCycle) ?? true
+        stageCycleSeconds = try c.decodeIfPresent(Double.self, forKey: .stageCycleSeconds) ?? 14.0
+        stageLyricsStyle = try c.decodeIfPresent(StageLyricsStyle.self, forKey: .stageLyricsStyle) ?? .kineticWord
+        stageLyricsScale = try c.decodeIfPresent(Float.self, forKey: .stageLyricsScale) ?? 1.0
+        stageFontDesign = try c.decodeIfPresent(StageFontDesign.self, forKey: .stageFontDesign) ?? .rounded
+        stageShowAlbumArtBackdrop = try c.decodeIfPresent(Bool.self, forKey: .stageShowAlbumArtBackdrop) ?? true
+        stageBeatIntensity = try c.decodeIfPresent(Float.self, forKey: .stageBeatIntensity) ?? 1.0
+        stageShowTrackWatermark = try c.decodeIfPresent(Bool.self, forKey: .stageShowTrackWatermark) ?? true
+        stagePulseOverlayEnabled = try c.decodeIfPresent(Bool.self, forKey: .stagePulseOverlayEnabled) ?? true
 
         autoplayEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoplayEnabled) ?? true
         connectRelayUrl = try c.decodeIfPresent(String.self, forKey: .connectRelayUrl) ?? "wss://cadence-connect.sidhparikh.workers.dev"

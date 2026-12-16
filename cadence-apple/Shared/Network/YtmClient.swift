@@ -52,7 +52,8 @@ final class YtmClient: @unchecked Sendable {
                         }
                         sections[idx] = BrowseSection(title: sections[idx].title, items: merged)
                     } else {
-                        sections.insert(BrowseSection(title: "Songs", items: extraSongs), at: 0)
+                        let insertIdx = sections.first?.title == "Top Result" ? 1 : 0
+                        sections.insert(BrowseSection(title: "Songs", items: extraSongs), at: insertIdx)
                     }
                 }
             }
@@ -378,16 +379,65 @@ final class YtmClient: @unchecked Sendable {
 
     private func parseSearchSections(_ root: JsonDict) -> [BrowseSection] {
         var sections: [BrowseSection] = []
+        var ungrouped: [BrowseItem] = []
+
         walkDict(root) { dict in
             if let shelf = dict["musicShelfRenderer"] as? JsonDict {
                 let title = extractText(shelf["title"]) ?? "Results"
                 let items = (shelf["contents"] as? [JsonDict] ?? []).compactMap(parseShelfItem)
                 if !items.isEmpty { sections.append(BrowseSection(title: title, items: items)) }
-            } else if let card = dict["musicCardShelfRenderer"] as? JsonDict,
-                      let item = parseCardShelf(card) {
-                sections.insert(BrowseSection(title: "Top Result", items: [item]), at: 0)
+            } else if let card = dict["musicCardShelfRenderer"] as? JsonDict {
+                if let item = parseCardShelf(card) {
+                    sections.insert(BrowseSection(title: "Top Result", items: [item]), at: 0)
+                }
+                if let contents = card["contents"] as? [JsonDict] {
+                    for entry in contents {
+                        if let parsed = parseShelfItem(entry) {
+                            ungrouped.append(parsed)
+                        }
+                    }
+                }
+            } else if let itemSection = dict["itemSectionRenderer"] as? JsonDict,
+                      let contents = itemSection["contents"] as? [JsonDict] {
+                for entry in contents {
+                    if let parsed = parseShelfItem(entry) {
+                        ungrouped.append(parsed)
+                    }
+                }
             }
         }
+
+        if !ungrouped.isEmpty {
+            let topResultIds = Set(sections.first(where: { $0.title == "Top Result" })?.items.map(\.id) ?? [])
+            var seen = Set<String>()
+            var songs: [BrowseItem] = []
+            var artists: [BrowseItem] = []
+            var albums: [BrowseItem] = []
+            var playlists: [BrowseItem] = []
+            var videos: [BrowseItem] = []
+
+            for item in ungrouped where seen.insert(item.id).inserted {
+                switch item {
+                case .song:
+                    songs.append(item)
+                case .artist:
+                    if !topResultIds.contains(item.id) { artists.append(item) }
+                case .album:
+                    if !topResultIds.contains(item.id) { albums.append(item) }
+                case .playlist:
+                    if !topResultIds.contains(item.id) { playlists.append(item) }
+                case .video:
+                    videos.append(item)
+                }
+            }
+
+            if !songs.isEmpty { sections.append(BrowseSection(title: "Songs", items: songs)) }
+            if !artists.isEmpty { sections.append(BrowseSection(title: "Artists", items: artists)) }
+            if !albums.isEmpty { sections.append(BrowseSection(title: "Albums", items: albums)) }
+            if !playlists.isEmpty { sections.append(BrowseSection(title: "Playlists", items: playlists)) }
+            if !videos.isEmpty { sections.append(BrowseSection(title: "Videos", items: videos)) }
+        }
+
         return sections
     }
 
@@ -449,21 +499,6 @@ final class YtmClient: @unchecked Sendable {
         let thumb = extractThumbnail(d["thumbnail"])
         let nav = d["navigationEndpoint"] as? JsonDict
 
-        if let watch = ((d["overlay"] as? JsonDict)?["musicItemThumbnailOverlayRenderer"] as? JsonDict)?["content"] as? JsonDict,
-           let playBtn = watch["musicPlayButtonRenderer"] as? JsonDict,
-           let ep = (playBtn["playNavigationEndpoint"] as? JsonDict)?["watchEndpoint"] as? JsonDict,
-           let videoId = ep["videoId"] as? String {
-            let (artists, artistIds) = extractArtists(cols: cols)
-            let track = Track(
-                id: videoId,
-                title: title,
-                artists: artists.isEmpty ? [subText] : artists,
-                artistIds: artistIds,
-                thumbnailUrl: thumb
-            )
-            return .song(track)
-        }
-
         if let browse = nav?["browseEndpoint"] as? JsonDict, let browseId = browse["browseId"] as? String {
             if browseId.hasPrefix("MPREb_") || browseId.hasPrefix("OLAK") {
                 return .album(id: browseId, title: title, subtitle: subText, thumbnailUrl: thumb)
@@ -474,9 +509,36 @@ final class YtmClient: @unchecked Sendable {
             return .playlist(id: browseId, title: title, subtitle: subText, thumbnailUrl: thumb)
         }
 
+        let isVideoItem = subText.localizedCaseInsensitiveContains("video •") ||
+            subText.lowercased().hasPrefix("video")
+
+        if let watch = ((d["overlay"] as? JsonDict)?["musicItemThumbnailOverlayRenderer"] as? JsonDict)?["content"] as? JsonDict,
+           let playBtn = watch["musicPlayButtonRenderer"] as? JsonDict,
+           let ep = (playBtn["playNavigationEndpoint"] as? JsonDict)?["watchEndpoint"] as? JsonDict,
+           let videoId = ep["videoId"] as? String {
+            let (artists, artistIds) = extractArtists(cols: cols)
+            let track = Track(
+                id: videoId,
+                title: title,
+                artists: artists.isEmpty ? [subText] : artists,
+                artistIds: artistIds,
+                thumbnailUrl: thumb,
+                isVideo: isVideoItem
+            )
+            return isVideoItem ? .video(track) : .song(track)
+        }
+
         if let videoId = (d["playlistItemData"] as? JsonDict)?["videoId"] as? String {
             let (artists, artistIds) = extractArtists(cols: cols)
-            return .song(Track(id: videoId, title: title, artists: artists.isEmpty ? [subText] : artists, artistIds: artistIds, thumbnailUrl: thumb))
+            let track = Track(
+                id: videoId,
+                title: title,
+                artists: artists.isEmpty ? [subText] : artists,
+                artistIds: artistIds,
+                thumbnailUrl: thumb,
+                isVideo: isVideoItem
+            )
+            return isVideoItem ? .video(track) : .song(track)
         }
         return nil
     }

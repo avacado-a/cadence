@@ -4,7 +4,9 @@ import AppKit
 #endif
 
 enum StageVisualizerStyle: String, CaseIterable, Identifiable, Sendable {
+    case albumNebula = "Album Nebula"
     case auroraOcean = "Aurora"
+    case silkRibbons = "Silk Waves"
     case terrain3D = "3D Terrain"
     case warpTunnel = "Tunnel"
     case ambientBloom = "Bloom"
@@ -14,7 +16,9 @@ enum StageVisualizerStyle: String, CaseIterable, Identifiable, Sendable {
 
     var icon: String {
         switch self {
+        case .albumNebula: return "photo.artframe"
         case .auroraOcean: return "water.waves"
+        case .silkRibbons: return "wind"
         case .terrain3D: return "mountain.2.fill"
         case .warpTunnel: return "square.stack.3d.forward.dottedline"
         case .ambientBloom: return "sparkles"
@@ -173,14 +177,12 @@ enum KineticLyricsResolver {
 
 struct KineticStageView: View {
     @ObservedObject var audioEngine: CadenceAudioEngine
+    var isWallpaperMode: Bool = false
     var onClose: () -> Void
 
-    @State private var selectedStyle: StageVisualizerStyle = .auroraOcean
-    @State private var autoCycle: Bool = true
     @State private var showHud: Bool = true
+    @State private var showCustomizePanel: Bool = false
     @State private var hudHideTask: Task<Void, Never>?
-
-    private let cycleIntervalSec: Double = 14.0
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
@@ -195,14 +197,35 @@ struct KineticStageView: View {
                 fallbackArtist: audioEngine.currentTrack?.artistDisplay ?? ""
             )
 
+            GeometryReader { geo in
             ZStack {
                 Color.black.ignoresSafeArea()
+
+                if audioEngine.settings.stageShowAlbumArtBackdrop && activeStyle != .albumNebula,
+                   let thumb = audioEngine.currentTrack?.highResThumbnailUrl ?? audioEngine.currentTrack?.thumbnailUrl,
+                   let url = URL(string: thumb) {
+                    AsyncImage(url: url) { phase in
+                        if let img = phase.image {
+                            img.resizable()
+                                .scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                                .blur(radius: 65)
+                                .scaleEffect(1.18 + CGFloat(beat) * 0.06)
+                                .opacity(0.24)
+                        }
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                }
 
                 visualizerLayer(style: activeStyle, now: timeline.date, time: time, bands: bands, beat: beat)
                     .ignoresSafeArea()
                     .animation(.easeInOut(duration: 0.8), value: activeStyle)
 
-                if activeStyle != .pulseHalo {
+                if audioEngine.settings.stagePulseOverlayEnabled && activeStyle != .pulseHalo {
                     PulseHaloCanvasView(
                         now: timeline.date,
                         isPlaying: audioEngine.isPlaying,
@@ -217,43 +240,85 @@ struct KineticStageView: View {
                     .ignoresSafeArea()
                 }
 
-                kineticLyricsLayer(style: activeStyle, state: kinetic, beat: beat)
-                    .padding(.horizontal, 28)
+                if isWallpaperMode {
+                    Color.black.opacity(Double(audioEngine.settings.desktopWallpaperDim))
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
 
-                if showHud {
+                let showLyrics = isWallpaperMode
+                    ? (audioEngine.settings.desktopWallpaperShowLyrics && audioEngine.settings.stageLyricsStyle != .hidden)
+                    : (audioEngine.settings.stageLyricsStyle != .hidden)
+
+                if showLyrics {
+                    stageLyricsLayer(style: activeStyle, state: kinetic, beat: beat)
+                        .padding(.horizontal, 36)
+                        .allowsHitTesting(false)
+                }
+
+                if audioEngine.settings.stageShowTrackWatermark && (isWallpaperMode || !showHud) {
+                    trackWatermarkBadge
+                }
+
+                if !isWallpaperMode && showHud {
                     hudOverlay(activeStyle: activeStyle, kinetic: kinetic)
                         .transition(.opacity)
                 }
+
+                if !isWallpaperMode && showCustomizePanel {
+                    customizeSidePanel(activeStyle: activeStyle)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .zIndex(20)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+            .clipped()
             }
             .contentShape(Rectangle())
             .onTapGesture {
-                revealHud()
+                if !isWallpaperMode {
+                    if showCustomizePanel {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            showCustomizePanel = false
+                        }
+                    } else {
+                        revealHud()
+                    }
+                }
             }
             #if os(macOS)
             .onContinuousHover { phase in
-                if case .active = phase {
+                if !isWallpaperMode, case .active = phase {
                     revealHud()
                 }
             }
             #endif
         }
         .onAppear {
-            revealHud()
+            if !isWallpaperMode {
+                revealHud()
+            } else {
+                showHud = false
+            }
         }
         .onDisappear {
             hudHideTask?.cancel()
         }
         #if os(macOS)
         .onExitCommand {
-            onClose()
+            if !isWallpaperMode {
+                onClose()
+            }
         }
         #endif
     }
 
     private func resolvedStyle(time: TimeInterval) -> StageVisualizerStyle {
-        guard autoCycle else { return selectedStyle }
+        let selected = StageVisualizerStyle(rawValue: audioEngine.settings.stageSceneStyle) ?? .auroraOcean
+        guard audioEngine.settings.stageAutoCycle else { return selected }
         let all = StageVisualizerStyle.allCases
-        let idx = Int(time / cycleIntervalSec) % all.count
+        let interval = max(6.0, audioEngine.settings.stageCycleSeconds)
+        let idx = Int(time / interval) % all.count
         return all[idx]
     }
 
@@ -261,14 +326,36 @@ struct KineticStageView: View {
         guard audioEngine.isPlaying else {
             return ([Float](repeating: 0.04, count: 32), 0.0)
         }
-        return audioEngine.fftAnalyzer.sampleSpectrum()
+        let (rawBands, rawBeat) = audioEngine.fftAnalyzer.sampleSpectrum()
+        let mult = max(0.3, min(1.8, audioEngine.settings.stageBeatIntensity))
+        let scaledBands = rawBands.map { min(1.0, max(0.04, $0 * mult)) }
+        let scaledBeat = min(1.0, max(0.0, rawBeat * mult))
+        return (scaledBands, scaledBeat)
+    }
+
+    private var stageFontDesign: Font.Design {
+        switch audioEngine.settings.stageFontDesign {
+        case .rounded: return .rounded
+        case .sans: return .default
+        case .serif: return .serif
+        case .monospaced: return .monospaced
+        }
     }
 
     @ViewBuilder
     private func visualizerLayer(style: StageVisualizerStyle, now: Date, time: Double, bands: [Float], beat: Float) -> some View {
         switch style {
+        case .albumNebula:
+            AlbumNebulaCanvas(
+                thumbnailUrl: audioEngine.currentTrack?.highResThumbnailUrl ?? audioEngine.currentTrack?.thumbnailUrl,
+                time: time,
+                bands: bands,
+                beat: beat
+            )
         case .auroraOcean:
             AuroraOceanCanvas(time: time, bands: bands, beat: beat)
+        case .silkRibbons:
+            SilkRibbonsCanvas(time: time, bands: bands, beat: beat)
         case .terrain3D:
             Terrain3DCanvas(time: time, bands: bands, beat: beat)
         case .warpTunnel:
@@ -290,28 +377,43 @@ struct KineticStageView: View {
     }
 
     @ViewBuilder
-    private func kineticLyricsLayer(style: StageVisualizerStyle, state: KineticLyricsState, beat: Float) -> some View {
-        let popScale = 1.0 + CGFloat(beat) * 0.06 + CGFloat(sin(state.wordProgress * .pi)) * 0.04
+    private func stageLyricsLayer(style: StageVisualizerStyle, state: KineticLyricsState, beat: Float) -> some View {
+        let scale = CGFloat(max(0.65, min(1.6, audioEngine.settings.stageLyricsScale)))
+        switch audioEngine.settings.stageLyricsStyle {
+        case .kineticWord:
+            kineticLyricsLayer(style: style, state: state, beat: beat, scale: scale)
+        case .karaokeLine:
+            karaokeLineLayer(style: style, beat: beat, scale: scale)
+        case .minimalist:
+            minimalistLyricsLayer(style: style, state: state, beat: beat, scale: scale)
+        case .hidden:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func kineticLyricsLayer(style: StageVisualizerStyle, state: KineticLyricsState, beat: Float, scale: CGFloat) -> some View {
+        let popScale = (1.0 + CGFloat(beat) * 0.06 + CGFloat(sin(state.wordProgress * .pi)) * 0.04) * scale
         let tiltDeg: Double = style == .ambientBloom ? -8 : 0
 
-        VStack(spacing: 12) {
+        VStack(spacing: 12 * scale) {
             if let prev = state.previousWord {
                 if style == .terrain3D {
                     Text(prev)
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(.system(size: 26 * scale, weight: .bold, design: stageFontDesign))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 4)
                         .background(Color(red: 0.90, green: 0.15, blue: 0.78), in: RoundedRectangle(cornerRadius: 6))
                 } else {
                     Text(prev)
-                        .font(.system(size: 30, weight: .heavy, design: .rounded))
+                        .font(.system(size: 30 * scale, weight: .heavy, design: stageFontDesign))
                         .foregroundStyle(.white.opacity(0.65))
                 }
             }
 
             Text(state.currentWord)
-                .font(.system(size: style == .ambientBloom ? 72 : 62, weight: .black, design: .rounded))
+                .font(.system(size: (style == .ambientBloom ? 72 : 62) * scale, weight: .black, design: stageFontDesign))
                 .foregroundStyle(mainWordColor(for: style))
                 .shadow(color: .black.opacity(0.65), radius: 18, y: 6)
                 .multilineTextAlignment(.center)
@@ -322,11 +424,11 @@ struct KineticStageView: View {
             if let next = state.nextWord {
                 if style == .terrain3D {
                     Text(next)
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .font(.system(size: 24 * scale, weight: .bold, design: stageFontDesign))
                         .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 1.0))
                 } else {
                     Text(next)
-                        .font(.system(size: 32, weight: .heavy, design: .rounded))
+                        .font(.system(size: 32 * scale, weight: .heavy, design: stageFontDesign))
                         .foregroundStyle(.white.opacity(0.82))
                 }
             }
@@ -335,9 +437,104 @@ struct KineticStageView: View {
         .animation(.spring(response: 0.28, dampingFraction: 0.76), value: state.currentWord)
     }
 
+    @ViewBuilder
+    private func karaokeLineLayer(style: StageVisualizerStyle, beat: Float, scale: CGFloat) -> some View {
+        let lines = audioEngine.lyrics?.lines ?? []
+        let pos = audioEngine.positionMs
+        let activeIdx = lines.lastIndex(where: { $0.startMs <= pos && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        let prevText = activeIdx.flatMap { $0 > 0 ? lines[$0 - 1].text : nil }
+        let curText = activeIdx.map { lines[$0].text } ?? (audioEngine.currentTrack?.title ?? "Cadence")
+        let nextText = activeIdx.flatMap { $0 + 1 < lines.count ? lines[$0 + 1].text : nil }
+
+        VStack(spacing: 18 * scale) {
+            if let prevText, !prevText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(prevText)
+                    .font(.system(size: 22 * scale, weight: .semibold, design: stageFontDesign))
+                    .foregroundStyle(.white.opacity(0.42))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+
+            Text(curText)
+                .font(.system(size: 40 * scale, weight: .black, design: stageFontDesign))
+                .foregroundStyle(mainWordColor(for: style))
+                .shadow(color: .black.opacity(0.75), radius: 16, y: 6)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .scaleEffect(1.0 + CGFloat(beat) * 0.035)
+
+            if let nextText, !nextText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(nextText)
+                    .font(.system(size: 22 * scale, weight: .semibold, design: stageFontDesign))
+                    .foregroundStyle(.white.opacity(0.48))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: 920)
+        .animation(.easeInOut(duration: 0.25), value: curText)
+    }
+
+    @ViewBuilder
+    private func minimalistLyricsLayer(style: StageVisualizerStyle, state: KineticLyricsState, beat: Float, scale: CGFloat) -> some View {
+        VStack(spacing: 10 * scale) {
+            Text(state.currentWord)
+                .font(.system(size: 52 * scale, weight: .bold, design: stageFontDesign))
+                .foregroundStyle(mainWordColor(for: style))
+                .shadow(color: .black.opacity(0.6), radius: 14, y: 4)
+                .scaleEffect(1.0 + CGFloat(beat) * 0.04)
+
+            Capsule()
+                .fill(mainWordColor(for: style).opacity(0.75))
+                .frame(width: max(24, 140 * CGFloat(state.wordProgress)), height: 3)
+        }
+        .animation(.spring(response: 0.24, dampingFraction: 0.8), value: state.currentWord)
+    }
+
+    private var trackWatermarkBadge: some View {
+        VStack {
+            Spacer()
+            HStack {
+                if let track = audioEngine.currentTrack {
+                    HStack(spacing: 10) {
+                        AsyncImage(url: URL(string: track.thumbnailUrl ?? "")) { phase in
+                            if let img = phase.image {
+                                img.resizable().scaledToFill()
+                            } else {
+                                Color.white.opacity(0.12)
+                            }
+                        }
+                        .frame(width: 34, height: 34)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(track.title)
+                                .font(.caption.bold())
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(track.artistDisplay)
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.72))
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                }
+                Spacer()
+            }
+            .padding(24)
+        }
+        .allowsHitTesting(false)
+    }
+
     private func mainWordColor(for style: StageVisualizerStyle) -> Color {
         switch style {
+        case .albumNebula: return .white
         case .auroraOcean: return Color(red: 1.0, green: 0.86, blue: 0.92)
+        case .silkRibbons: return Color(red: 0.78, green: 0.96, blue: 1.0)
         case .terrain3D: return Color(red: 0.46, green: 1.0, blue: 0.22)
         case .warpTunnel: return .white
         case .ambientBloom: return Color(red: 1.0, green: 0.96, blue: 0.88)
@@ -381,8 +578,9 @@ struct KineticStageView: View {
                         ForEach(StageVisualizerStyle.allCases) { style in
                             let isSelected = activeStyle == style
                             Button {
-                                autoCycle = false
-                                selectedStyle = style
+                                audioEngine.settings.stageAutoCycle = false
+                                audioEngine.settings.stageSceneStyle = style.rawValue
+                                audioEngine.saveSettings()
                                 revealHud()
                             } label: {
                                 Label(style.rawValue, systemImage: style.icon)
@@ -398,22 +596,38 @@ struct KineticStageView: View {
                         }
 
                         Button {
-                            autoCycle.toggle()
+                            audioEngine.settings.stageAutoCycle.toggle()
+                            audioEngine.saveSettings()
                             revealHud()
                         } label: {
                             Text("Auto")
                                 .font(.caption.bold())
-                                .foregroundStyle(autoCycle ? .black : .white)
+                                .foregroundStyle(audioEngine.settings.stageAutoCycle ? .black : .white)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(
-                                    Capsule().fill(autoCycle ? Color(red: 0.53, green: 0.93, blue: 1.0) : Color.white.opacity(0.16))
+                                    Capsule().fill(audioEngine.settings.stageAutoCycle ? Color(red: 0.53, green: 0.93, blue: 1.0) : Color.white.opacity(0.16))
                                 )
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .frame(maxWidth: 420)
+
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        showCustomizePanel.toggle()
+                    }
+                    revealHud()
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(showCustomizePanel ? .black : .white)
+                        .padding(8)
+                        .background(showCustomizePanel ? Color.white : Color.white.opacity(0.16), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Customize Cinematic Mode")
 
                 #if os(macOS)
                 Button {
@@ -487,6 +701,342 @@ struct KineticStageView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.45)) {
                 showHud = false
+            }
+        }
+    }
+
+    private func customizeSidePanel(activeStyle: StageVisualizerStyle) -> some View {
+        HStack {
+            Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Customize Stage")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        Spacer()
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                showCustomizePanel = false
+                            }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(.white.opacity(0.65))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Divider().background(Color.white.opacity(0.14))
+
+                    Toggle("Auto-Cycle Scenes", isOn: $audioEngine.settings.stageAutoCycle)
+                        .onChange(of: audioEngine.settings.stageAutoCycle) { _, _ in audioEngine.saveSettings() }
+
+                    if audioEngine.settings.stageAutoCycle {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Cycle Speed: \(Int(audioEngine.settings.stageCycleSeconds))s")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.75))
+                            Slider(value: $audioEngine.settings.stageCycleSeconds, in: 6...45, step: 1) { _ in
+                                audioEngine.saveSettings()
+                            }
+                        }
+                    } else {
+                        Picker("Scene", selection: $audioEngine.settings.stageSceneStyle) {
+                            ForEach(StageVisualizerStyle.allCases) { s in
+                                Text(s.rawValue).tag(s.rawValue)
+                            }
+                        }
+                        .onChange(of: audioEngine.settings.stageSceneStyle) { _, _ in audioEngine.saveSettings() }
+                    }
+
+                    Picker("Lyrics Style", selection: $audioEngine.settings.stageLyricsStyle) {
+                        ForEach(StageLyricsStyle.allCases) { st in
+                            Text(st.label).tag(st)
+                        }
+                    }
+                    .onChange(of: audioEngine.settings.stageLyricsStyle) { _, _ in audioEngine.saveSettings() }
+
+                    Picker("Font Style", selection: $audioEngine.settings.stageFontDesign) {
+                        ForEach(StageFontDesign.allCases) { fd in
+                            Text(fd.label).tag(fd)
+                        }
+                    }
+                    .onChange(of: audioEngine.settings.stageFontDesign) { _, _ in audioEngine.saveSettings() }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(String(format: "Lyrics Size: %.2fx", audioEngine.settings.stageLyricsScale))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.75))
+                        Slider(
+                            value: Binding(
+                                get: { Double(audioEngine.settings.stageLyricsScale) },
+                                set: { audioEngine.settings.stageLyricsScale = Float($0) }
+                            ),
+                            in: 0.65...1.6,
+                            step: 0.05,
+                            onEditingChanged: { editing in
+                                if !editing { audioEngine.saveSettings() }
+                            }
+                        )
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(String(format: "Beat Reactivity: %.2fx", audioEngine.settings.stageBeatIntensity))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.75))
+                        Slider(
+                            value: Binding(
+                                get: { Double(audioEngine.settings.stageBeatIntensity) },
+                                set: { audioEngine.settings.stageBeatIntensity = Float($0) }
+                            ),
+                            in: 0.3...1.8,
+                            step: 0.05,
+                            onEditingChanged: { editing in
+                                if !editing { audioEngine.saveSettings() }
+                            }
+                        )
+                    }
+
+                    Toggle("Album Art Backdrop", isOn: $audioEngine.settings.stageShowAlbumArtBackdrop)
+                        .onChange(of: audioEngine.settings.stageShowAlbumArtBackdrop) { _, _ in audioEngine.saveSettings() }
+                    Toggle("Ambient Pulse Layer", isOn: $audioEngine.settings.stagePulseOverlayEnabled)
+                        .onChange(of: audioEngine.settings.stagePulseOverlayEnabled) { _, _ in audioEngine.saveSettings() }
+                    Toggle("Corner Track Badge", isOn: $audioEngine.settings.stageShowTrackWatermark)
+                        .onChange(of: audioEngine.settings.stageShowTrackWatermark) { _, _ in audioEngine.saveSettings() }
+
+                    #if os(macOS)
+                    Divider().background(Color.white.opacity(0.14))
+                    Toggle("Live Desktop Wallpaper", isOn: $audioEngine.settings.desktopWallpaperEnabled)
+                        .onChange(of: audioEngine.settings.desktopWallpaperEnabled) { _, enabled in
+                            audioEngine.saveSettings()
+                            DesktopWallpaperManager.shared.sync(enabled: enabled, audioEngine: audioEngine)
+                        }
+                    #endif
+                }
+                .padding(18)
+                .foregroundStyle(.white)
+            }
+            .frame(width: 310)
+            .frame(maxHeight: 540)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .padding(.trailing, 20)
+        }
+    }
+}
+
+#if os(macOS)
+@MainActor
+final class DesktopWallpaperManager {
+    static let shared = DesktopWallpaperManager()
+
+    private var windows: [NSWindow] = []
+    private weak var boundEngine: CadenceAudioEngine?
+    private var screenObserver: NSObjectProtocol?
+
+    private init() {}
+
+    func sync(enabled: Bool, audioEngine: CadenceAudioEngine) {
+        boundEngine = audioEngine
+        if enabled {
+            start(audioEngine: audioEngine)
+        } else {
+            stop()
+        }
+    }
+
+    func start(audioEngine: CadenceAudioEngine) {
+        boundEngine = audioEngine
+        rebuildWindows(audioEngine: audioEngine)
+        if screenObserver == nil {
+            screenObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, let eng = self.boundEngine, eng.settings.desktopWallpaperEnabled else { return }
+                    self.rebuildWindows(audioEngine: eng)
+                }
+            }
+        }
+    }
+
+    func stop() {
+        for w in windows {
+            w.orderOut(nil)
+            w.close()
+        }
+        windows.removeAll()
+        if let obs = screenObserver {
+            NotificationCenter.default.removeObserver(obs)
+            screenObserver = nil
+        }
+    }
+
+    private func rebuildWindows(audioEngine: CadenceAudioEngine) {
+        for w in windows {
+            w.orderOut(nil)
+            w.close()
+        }
+        windows.removeAll()
+
+        let desktopLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+        for screen in NSScreen.screens {
+            let win = NSWindow(
+                contentRect: NSRect(origin: .zero, size: screen.frame.size),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false,
+                screen: screen
+            )
+            win.level = desktopLevel
+            win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+            win.ignoresMouseEvents = true
+            win.isOpaque = false
+            win.backgroundColor = .clear
+            win.hasShadow = false
+            win.isReleasedWhenClosed = false
+            let hosting = NSHostingView(
+                rootView: KineticStageView(audioEngine: audioEngine, isWallpaperMode: true, onClose: {})
+                    .frame(width: screen.frame.width, height: screen.frame.height)
+            )
+            hosting.sizingOptions = []
+            hosting.frame = NSRect(origin: .zero, size: screen.frame.size)
+            hosting.autoresizingMask = [.width, .height]
+            win.contentView = hosting
+            win.setFrame(screen.frame, display: true)
+            win.orderFrontRegardless()
+            windows.append(win)
+        }
+    }
+}
+#endif
+
+// MARK: - Scene 0: Album Nebula (Blurred Album Art + Chromatic Bokeh)
+
+private struct AlbumNebulaCanvas: View {
+    let thumbnailUrl: String?
+    let time: Double
+    let bands: [Float]
+    let beat: Float
+
+    var body: some View {
+        GeometryReader { geo in
+        ZStack {
+            if let thumbnailUrl, let url = URL(string: thumbnailUrl) {
+                AsyncImage(url: url) { phase in
+                    if let img = phase.image {
+                        img.resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                            .blur(radius: 52)
+                            .scaleEffect(1.22 + CGFloat(beat) * 0.08)
+                            .offset(
+                                x: CGFloat(sin(time * 0.25) * 24.0),
+                                y: CGFloat(cos(time * 0.20) * 18.0)
+                            )
+                    } else {
+                        Color(red: 0.06, green: 0.05, blue: 0.12)
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+            } else {
+                Color(red: 0.06, green: 0.05, blue: 0.12)
+            }
+
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                ctx.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .radialGradient(
+                        Gradient(colors: [Color.black.opacity(0.18), Color.black.opacity(0.74)]),
+                        center: CGPoint(x: w * 0.5, y: h * 0.5),
+                        startRadius: min(w, h) * 0.15,
+                        endRadius: max(w, h) * 0.72
+                    )
+                )
+
+                let bokehCount = 24
+                for i in 0..<bokehCount {
+                    let seed = Double(i) * 1.37
+                    let bandVal = Double(bands[i % bands.count])
+                    let cx = w * (0.1 + 0.8 * ((sin(seed * 2.1 + time * 0.14) * 0.5) + 0.5))
+                    let cy = h * (0.1 + 0.8 * ((cos(seed * 1.7 + time * 0.11) * 0.5) + 0.5))
+                    let r = (18.0 + Double(i % 5) * 14.0) * (0.85 + bandVal * 0.7 + Double(beat) * 0.35)
+                    let col = i % 2 == 0
+                        ? Color(red: 0.55, green: 0.85, blue: 1.0).opacity(0.08 + bandVal * 0.14)
+                        : Color(red: 0.88, green: 0.52, blue: 1.0).opacity(0.08 + bandVal * 0.14)
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [col, col.opacity(0)]),
+                            center: CGPoint(x: cx, y: cy),
+                            startRadius: 2,
+                            endRadius: r
+                        )
+                    )
+                }
+            }
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
+        .clipped()
+        }
+    }
+}
+
+// MARK: - Scene 0B: Silk Waves (Harmonic FFT Ribbons)
+
+private struct SilkRibbonsCanvas: View {
+    let time: Double
+    let bands: [Float]
+    let beat: Float
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width
+            let h = size.height
+            ctx.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: .linearGradient(
+                    Gradient(colors: [Color(red: 0.03, green: 0.04, blue: 0.09), Color(red: 0.06, green: 0.02, blue: 0.10)]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: w, y: h)
+                )
+            )
+
+            let ribbonCount = 7
+            let steps = 64
+            let colors: [Color] = [
+                Color(red: 0.35, green: 0.92, blue: 1.0),
+                Color(red: 0.62, green: 0.48, blue: 1.0),
+                Color(red: 0.95, green: 0.35, blue: 0.78),
+                Color(red: 0.25, green: 0.88, blue: 0.68),
+            ]
+
+            for r in 0..<ribbonCount {
+                let frac = Double(r) / Double(ribbonCount - 1)
+                let baseY = h * (0.25 + frac * 0.52)
+                var path = Path()
+                for s in 0...steps {
+                    let u = Double(s) / Double(steps)
+                    let x = u * w
+                    let b = Double(bands[(s + r * 3) % bands.count])
+                    let amp = (28.0 + b * 110.0 + Double(beat) * 45.0) * sin(u * .pi)
+                    let y = baseY + sin(u * 6.0 + time * (1.2 + frac * 0.6) + Double(r)) * amp
+                    if s == 0 {
+                        path.move(to: CGPoint(x: x, y: y))
+                    } else {
+                        path.addLine(to: CGPoint(x: x, y: y))
+                    }
+                }
+                let col = colors[r % colors.count]
+                ctx.stroke(path, with: .color(col.opacity(0.20)), lineWidth: 10 + CGFloat(beat) * 6)
+                ctx.stroke(path, with: .color(col.opacity(0.72)), lineWidth: 2.2)
             }
         }
     }

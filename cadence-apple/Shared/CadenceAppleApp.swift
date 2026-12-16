@@ -6,6 +6,10 @@ final class CadenceMacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        DesktopWallpaperManager.shared.stop()
+    }
 }
 #endif
 
@@ -148,6 +152,12 @@ struct MainRootView: View {
             if showIntro {
                 container.hasPlayedColdStartIntro = true
             }
+            #if os(macOS)
+            DesktopWallpaperManager.shared.sync(
+                enabled: audioEngine.settings.desktopWallpaperEnabled,
+                audioEngine: audioEngine
+            )
+            #endif
         }
         #if os(iOS)
         .sheet(isPresented: $showNowPlaying) {

@@ -286,6 +286,8 @@ struct SearchView: View {
                     description: Text(query.isEmpty ? "Find songs, artists, albums, and playlists." : "Try a different search.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if filter == .all {
+                combinedAllSearchView
             } else {
                 List {
                     ForEach(sections) { section in
@@ -329,6 +331,235 @@ struct SearchView: View {
         isSearching = true
         sections = await container.ytmClient.search(query: q, filter: filter).sections
         isSearching = false
+    }
+
+    @ViewBuilder
+    private var combinedAllSearchView: some View {
+        let topResult = sections.first(where: { $0.title == "Top Result" })?.items.first
+        let songsSection = sections.first(where: { $0.title.localizedCaseInsensitiveContains("song") })
+        let handledTitles: Set<String> = ["Top Result", songsSection?.title ?? "Songs", "Artists", "Albums", "Playlists", "Videos"]
+
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 26) {
+                if topResult != nil || songsSection != nil {
+                    #if os(macOS)
+                    HStack(alignment: .top, spacing: 22) {
+                        if let top = topResult {
+                            topResultHeroCard(top)
+                                .frame(minWidth: 280, maxWidth: 380)
+                        }
+                        if let songs = songsSection, !songs.items.isEmpty {
+                            songsCompactColumn(songs)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    #else
+                    VStack(alignment: .leading, spacing: 20) {
+                        if let top = topResult {
+                            topResultHeroCard(top)
+                        }
+                        if let songs = songsSection, !songs.items.isEmpty {
+                            songsCompactColumn(songs)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    #endif
+                }
+
+                if let artists = sections.first(where: { $0.title == "Artists" }), !artists.items.isEmpty {
+                    searchHorizontalShelf(title: "Artists", items: artists.items, targetFilter: .artists, style: .artistCircle)
+                }
+                if let albums = sections.first(where: { $0.title == "Albums" }), !albums.items.isEmpty {
+                    searchHorizontalShelf(title: "Albums", items: albums.items, targetFilter: .albums, style: .square)
+                }
+                if let playlists = sections.first(where: { $0.title == "Playlists" }), !playlists.items.isEmpty {
+                    searchHorizontalShelf(title: "Playlists", items: playlists.items, targetFilter: .playlists, style: .square)
+                }
+                if let videos = sections.first(where: { $0.title == "Videos" }), !videos.items.isEmpty {
+                    searchHorizontalShelf(title: "Videos", items: videos.items, targetFilter: .videos, style: .wideVideo)
+                }
+
+                ForEach(sections.filter { !handledTitles.contains($0.title) }) { section in
+                    SectionRowView(section: section, container: container)
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 100)
+        }
+    }
+
+    private func topResultHeroCard(_ item: BrowseItem) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Top Result")
+                .font(.title3.bold())
+                .foregroundStyle(.white)
+
+            searchItemActionWrapper(item) {
+                VStack(alignment: .leading, spacing: 14) {
+                    AsyncImage(url: URL(string: item.thumbnailUrl ?? "")) { phase in
+                        if let img = phase.image {
+                            img.resizable().scaledToFill()
+                        } else {
+                            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08))
+                        }
+                    }
+                    .frame(width: 92, height: 92)
+                    .clipShape(isArtist(item) ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 10)))
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.title)
+                            .font(.title2.bold())
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        HStack(spacing: 8) {
+                            Text(badgeLabel(for: item))
+                                .font(.caption.bold())
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(Color.white))
+                            Text(item.subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.72))
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color.white.opacity(0.06))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                )
+            }
+        }
+    }
+
+    private func songsCompactColumn(_ songs: BrowseSection) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Songs")
+                    .font(.title3.bold())
+                    .foregroundStyle(.white)
+                Spacer()
+                Button("See all") {
+                    filter = .songs
+                    Task { await runSearch() }
+                }
+                .font(.caption.bold())
+                .foregroundStyle(.white.opacity(0.68))
+                .buttonStyle(.plain)
+            }
+            VStack(spacing: 4) {
+                ForEach(Array(songs.items.prefix(5))) { item in
+                    BrowseItemRow(item: item, container: container)
+                }
+            }
+        }
+    }
+
+    private enum SearchShelfStyle {
+        case square
+        case artistCircle
+        case wideVideo
+    }
+
+    private func searchHorizontalShelf(title: String, items: [BrowseItem], targetFilter: SearchFilter, style: SearchShelfStyle) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title)
+                    .font(.title3.bold())
+                    .foregroundStyle(.white)
+                Spacer()
+                Button("See all") {
+                    filter = targetFilter
+                    Task { await runSearch() }
+                }
+                .font(.caption.bold())
+                .foregroundStyle(.white.opacity(0.68))
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 14) {
+                    ForEach(items) { item in
+                        searchShelfCard(item: item, style: style)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private func searchShelfCard(item: BrowseItem, style: SearchShelfStyle) -> some View {
+        searchItemActionWrapper(item) {
+            let cardW: CGFloat = style == .wideVideo ? 210 : 144
+            let artH: CGFloat = style == .wideVideo ? 118 : 144
+            VStack(alignment: style == .artistCircle ? .center : .leading, spacing: 8) {
+                AsyncImage(url: URL(string: item.thumbnailUrl ?? "")) { phase in
+                    if let img = phase.image {
+                        img.resizable().scaledToFill()
+                    } else {
+                        Color.white.opacity(0.08)
+                    }
+                }
+                .frame(width: cardW, height: artH)
+                .clipShape(style == .artistCircle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 10)))
+
+                Text(item.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(item.subtitle.isEmpty ? badgeLabel(for: item) : item.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
+            }
+            .frame(width: cardW, alignment: style == .artistCircle ? .center : .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func searchItemActionWrapper<Content: View>(_ item: BrowseItem, @ViewBuilder content: () -> Content) -> some View {
+        switch item {
+        case .song(let track), .video(let track):
+            Button {
+                container.audioEngine.playTrack(track)
+            } label: {
+                content()
+            }
+            .buttonStyle(.plain)
+        case .album(let id, _, _, _):
+            NavigationLink(value: AppDestination.album(id)) { content() }
+                .buttonStyle(.plain)
+        case .playlist(let id, _, _, _):
+            NavigationLink(value: AppDestination.playlist(id)) { content() }
+                .buttonStyle(.plain)
+        case .artist(let id, _, _, _):
+            NavigationLink(value: AppDestination.artist(id)) { content() }
+                .buttonStyle(.plain)
+        }
+    }
+
+    private func isArtist(_ item: BrowseItem) -> Bool {
+        if case .artist = item { return true }
+        return false
+    }
+
+    private func badgeLabel(for item: BrowseItem) -> String {
+        switch item {
+        case .song: return "Song"
+        case .video: return "Video"
+        case .album: return "Album"
+        case .playlist: return "Playlist"
+        case .artist: return "Artist"
+        }
     }
 }
 
@@ -409,6 +640,7 @@ struct SettingsView: View {
             storageSection
             soundSection
             appearanceSection
+            cinematicAndWallpaperSection
             reliabilitySection
         }
         #if os(macOS)
@@ -767,6 +999,70 @@ struct SettingsView: View {
                     }
                 )
             }
+        }
+    }
+
+    private var cinematicAndWallpaperSection: some View {
+        Section("Cinematic Mode & Desktop Background") {
+            #if os(macOS)
+            Toggle("Live Desktop Wallpaper (Word Sync & Visualizer)", isOn: $audioEngine.settings.desktopWallpaperEnabled)
+                .onChange(of: audioEngine.settings.desktopWallpaperEnabled) { _, enabled in
+                    audioEngine.saveSettings()
+                    DesktopWallpaperManager.shared.sync(enabled: enabled, audioEngine: audioEngine)
+                }
+
+            if audioEngine.settings.desktopWallpaperEnabled {
+                Toggle("Show Word-Synced Lyrics on Wallpaper", isOn: $audioEngine.settings.desktopWallpaperShowLyrics)
+                    .onChange(of: audioEngine.settings.desktopWallpaperShowLyrics) { _, _ in audioEngine.saveSettings() }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Wallpaper Dimming: \(Int(audioEngine.settings.desktopWallpaperDim * 100))%")
+                    Slider(
+                        value: Binding(
+                            get: { Double(audioEngine.settings.desktopWallpaperDim) },
+                            set: { audioEngine.settings.desktopWallpaperDim = Float($0) }
+                        ),
+                        in: 0.0...0.75,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if !editing { audioEngine.saveSettings() }
+                        }
+                    )
+                }
+            }
+            #endif
+
+            Toggle("Auto-Cycle Visualizer Scenes", isOn: $audioEngine.settings.stageAutoCycle)
+                .onChange(of: audioEngine.settings.stageAutoCycle) { _, _ in audioEngine.saveSettings() }
+
+            if !audioEngine.settings.stageAutoCycle {
+                Picker("Default Scene", selection: $audioEngine.settings.stageSceneStyle) {
+                    ForEach(StageVisualizerStyle.allCases) { style in
+                        Text(style.rawValue).tag(style.rawValue)
+                    }
+                }
+                .onChange(of: audioEngine.settings.stageSceneStyle) { _, _ in audioEngine.saveSettings() }
+            }
+
+            Picker("Lyrics Display Style", selection: $audioEngine.settings.stageLyricsStyle) {
+                ForEach(StageLyricsStyle.allCases) { st in
+                    Text(st.label).tag(st)
+                }
+            }
+            .onChange(of: audioEngine.settings.stageLyricsStyle) { _, _ in audioEngine.saveSettings() }
+
+            Picker("Lyrics Font Style", selection: $audioEngine.settings.stageFontDesign) {
+                ForEach(StageFontDesign.allCases) { fd in
+                    Text(fd.label).tag(fd)
+                }
+            }
+            .onChange(of: audioEngine.settings.stageFontDesign) { _, _ in audioEngine.saveSettings() }
+
+            Toggle("Album Art Backdrop Glow", isOn: $audioEngine.settings.stageShowAlbumArtBackdrop)
+                .onChange(of: audioEngine.settings.stageShowAlbumArtBackdrop) { _, _ in audioEngine.saveSettings() }
+
+            Toggle("Corner Track Watermark", isOn: $audioEngine.settings.stageShowTrackWatermark)
+                .onChange(of: audioEngine.settings.stageShowTrackWatermark) { _, _ in audioEngine.saveSettings() }
         }
     }
 
