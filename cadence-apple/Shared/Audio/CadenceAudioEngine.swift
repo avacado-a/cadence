@@ -3,9 +3,24 @@ import AVFoundation
 import Foundation
 import MediaPlayer
 #if os(macOS)
+import AppKit
 import CoreAudio
+#elseif os(iOS)
+import UIKit
 #endif
 import MediaToolbox
+
+private struct SavedPlaybackState: Codable {
+    let queue: [Track]
+    let queueIndex: Int
+    let queueSourceLabel: String
+    let autoplayStartIndex: Int?
+    let positionMs: Int
+    let durationMs: Int
+    let repeatModeRaw: Int
+    let shuffleEnabled: Bool
+    let volume: Float
+}
 
 enum RepeatMode: Int, CaseIterable {
     case off = 0
@@ -434,6 +449,9 @@ final class CadenceAudioEngine: ObservableObject {
     let cacheDir: URL
     let downloadsDir: URL
     private let settingsKey = "cadence_apple_settings_v1"
+    private let playbackStateUrl: URL
+    private var isRestoredPendingPlayback: Bool = false
+    private var lastPlaybackStateSaveTime: Date = .distantPast
 
     init(
         ytmClient: YtmClient,
@@ -447,8 +465,11 @@ final class CadenceAudioEngine: ObservableObject {
         self.connectClient = connectClient
 
         let appSup = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let cadenceDir = appSup.appendingPathComponent("Cadence", isDirectory: true)
         cacheDir = appSup.appendingPathComponent("CadenceStreamCache", isDirectory: true)
         downloadsDir = appSup.appendingPathComponent("CadenceDownloads", isDirectory: true)
+        playbackStateUrl = cadenceDir.appendingPathComponent("playback_state_v1.json")
+        try? FileManager.default.createDirectory(at: cadenceDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
 
@@ -458,6 +479,8 @@ final class CadenceAudioEngine: ObservableObject {
         setupRemoteCommands()
         wireConnectCallbacks()
         wireWebViewPlayerCallbacks()
+        restorePlaybackState()
+        registerLifecycleObservers()
     }
 
     private func wireWebViewPlayerCallbacks() {
@@ -493,6 +516,7 @@ final class CadenceAudioEngine: ObservableObject {
             }
             self.isPlaying = playing
             self.syncMacAudioTap()
+            self.savePlaybackState(force: false)
             if self.settings.skipSponsorSegments {
                 for seg in self.sponsorSegments where posMs >= seg.startMs && posMs < seg.endMs - 500 && seg.endMs != self.lastSkippedSegmentEndMs {
                     self.lastSkippedSegmentEndMs = seg.endMs
@@ -608,6 +632,96 @@ final class CadenceAudioEngine: ObservableObject {
         }
     }
 
+    private func registerLifecycleObservers() {
+        #if os(macOS)
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.savePlaybackState(force: true)
+            }
+        }
+        #elseif os(iOS)
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.savePlaybackState(force: true)
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.savePlaybackState(force: true)
+            }
+        }
+        #endif
+    }
+
+    func savePlaybackState(force: Bool = false) {
+        if !force && Date().timeIntervalSince(lastPlaybackStateSaveTime) < 5.0 {
+            return
+        }
+        guard !queue.isEmpty, currentTrack != nil else {
+            try? FileManager.default.removeItem(at: playbackStateUrl)
+            return
+        }
+        let clampedIndex = max(0, min(queueIndex, queue.count - 1))
+        let state = SavedPlaybackState(
+            queue: queue,
+            queueIndex: clampedIndex,
+            queueSourceLabel: queueSourceLabel,
+            autoplayStartIndex: autoplayStartIndex,
+            positionMs: max(0, positionMs),
+            durationMs: max(0, durationMs),
+            repeatModeRaw: repeatMode.rawValue,
+            shuffleEnabled: shuffleEnabled,
+            volume: volume
+        )
+        if let data = try? JSONEncoder().encode(state) {
+            try? data.write(to: playbackStateUrl, options: .atomic)
+            lastPlaybackStateSaveTime = Date()
+        }
+    }
+
+    private func restorePlaybackState() {
+        guard let data = try? Data(contentsOf: playbackStateUrl),
+              let saved = try? JSONDecoder().decode(SavedPlaybackState.self, from: data),
+              !saved.queue.isEmpty else {
+            return
+        }
+        let idx = max(0, min(saved.queueIndex, saved.queue.count - 1))
+        let restoredTrack = saved.queue[idx]
+        queue = saved.queue
+        queueIndex = idx
+        currentTrack = restoredTrack
+        queueSourceLabel = saved.queueSourceLabel
+        autoplayStartIndex = saved.autoplayStartIndex
+        durationMs = saved.durationMs > 0 ? saved.durationMs : restoredTrack.durationSeconds * 1000
+        positionMs = max(0, min(max(1, durationMs), saved.positionMs))
+        repeatMode = RepeatMode(rawValue: saved.repeatModeRaw) ?? .off
+        shuffleEnabled = saved.shuffleEnabled
+        isPlaying = false
+        isBuffering = false
+        isRestoredPendingPlayback = true
+        setVolume(saved.volume)
+        updateNowPlayingInfo()
+
+        Task {
+            let loadedLyrics = await lyricsSponsorClient.fetchLyrics(track: restoredTrack)
+            if currentTrack?.id == restoredTrack.id {
+                lyrics = loadedLyrics
+            }
+        }
+    }
+
     // MARK: - Playback Controls
 
     func playTrack(
@@ -643,6 +757,7 @@ final class CadenceAudioEngine: ObservableObject {
                 if !filtered.isEmpty, currentTrack?.id == track.id {
                     autoplayStartIndex = queue.count
                     queue.append(contentsOf: filtered)
+                    savePlaybackState(force: true)
                     if isPlaying && !isBuffering {
                         prefetchUpcoming()
                     }
@@ -663,7 +778,12 @@ final class CadenceAudioEngine: ObservableObject {
     }
 
     func togglePlayPause() {
-        guard currentTrack != nil else { return }
+        guard let currentTrack else { return }
+        if isRestoredPendingPlayback {
+            isRestoredPendingPlayback = false
+            loadAndPlay(track: currentTrack, startAtMs: positionMs)
+            return
+        }
         if isUsingWebViewPlayer {
             if isPlaying {
                 webViewPlayer.pause()
@@ -695,9 +815,16 @@ final class CadenceAudioEngine: ObservableObject {
         }
         updateNowPlayingInfo()
         publishConnectState()
+        savePlaybackState(force: true)
     }
 
     func seekTo(ms: Int) {
+        if isRestoredPendingPlayback {
+            positionMs = max(0, min(max(1, durationMs), ms))
+            updateNowPlayingInfo()
+            savePlaybackState(force: true)
+            return
+        }
         if isUsingWebViewPlayer {
             positionMs = ms
             webViewAnchorPosMs = ms
@@ -852,6 +979,7 @@ final class CadenceAudioEngine: ObservableObject {
 
     func cycleRepeatMode() {
         repeatMode = RepeatMode(rawValue: (repeatMode.rawValue + 1) % 3) ?? .off
+        savePlaybackState(force: true)
     }
 
     func toggleShuffle() {
@@ -863,6 +991,7 @@ final class CadenceAudioEngine: ObservableObject {
             queue = [current] + rest
             queueIndex = 0
         }
+        savePlaybackState(force: true)
     }
 
     func toggleLikeCurrentTrack() {
@@ -905,6 +1034,7 @@ final class CadenceAudioEngine: ObservableObject {
     // MARK: - Internal Audio Loading
 
     private func loadAndPlay(track: Track, startAtMs: Int = 0) {
+        isRestoredPendingPlayback = false
         prefetchTask?.cancel()
         prefetchTask = nil
         playbackGeneration += 1
@@ -929,6 +1059,7 @@ final class CadenceAudioEngine: ObservableObject {
         sponsorSegments = []
         lastSkippedSegmentEndMs = -1
         ensureAutoplayQueueIfNeeded(for: track)
+        savePlaybackState(force: true)
 
         Task {
             async let lyricsTask = lyricsSponsorClient.fetchLyrics(track: track)
@@ -1609,6 +1740,7 @@ final class CadenceAudioEngine: ObservableObject {
             ms = Int(Double(currentFrame) / file.processingFormat.sampleRate * 1000.0)
         }
         positionMs = max(0, min(max(1, durationMs), ms))
+        savePlaybackState(force: false)
 
         if settings.skipSponsorSegments {
             for seg in sponsorSegments where ms >= seg.startMs && ms < seg.endMs - 500 && seg.endMs != lastSkippedSegmentEndMs {
