@@ -1030,6 +1030,29 @@ struct SettingsView: View {
                     )
                 }
             }
+
+            Toggle("Ambient Screen Edge-Lighting", isOn: $audioEngine.settings.ambientEdgeLightingEnabled)
+                .onChange(of: audioEngine.settings.ambientEdgeLightingEnabled) { _, enabled in
+                    audioEngine.saveSettings()
+                    AmbientEdgeLightingManager.shared.sync(enabled: enabled, audioEngine: audioEngine)
+                }
+
+            if audioEngine.settings.ambientEdgeLightingEnabled {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Edge-Lighting Intensity: \(Int(audioEngine.settings.ambientEdgeLightingIntensity * 100))%")
+                    Slider(
+                        value: Binding(
+                            get: { Double(audioEngine.settings.ambientEdgeLightingIntensity) },
+                            set: { audioEngine.settings.ambientEdgeLightingIntensity = Float($0) }
+                        ),
+                        in: 0.25...1.0,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if !editing { audioEngine.saveSettings() }
+                        }
+                    )
+                }
+            }
             #endif
 
             Toggle("Auto-Cycle Visualizer Scenes", isOn: $audioEngine.settings.stageAutoCycle)
@@ -1063,6 +1086,9 @@ struct SettingsView: View {
 
             Toggle("Corner Track Watermark", isOn: $audioEngine.settings.stageShowTrackWatermark)
                 .onChange(of: audioEngine.settings.stageShowTrackWatermark) { _, _ in audioEngine.saveSettings() }
+
+            Toggle("Lock-Screen Clock in Stage", isOn: $audioEngine.settings.stageShowLockScreenClock)
+                .onChange(of: audioEngine.settings.stageShowLockScreenClock) { _, _ in audioEngine.saveSettings() }
         }
     }
 

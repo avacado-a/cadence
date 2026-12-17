@@ -389,6 +389,9 @@ struct AppSettings: Codable, Sendable {
     var stageBeatIntensity: Float = 1.0
     var stageShowTrackWatermark: Bool = true
     var stagePulseOverlayEnabled: Bool = true
+    var ambientEdgeLightingEnabled: Bool = false
+    var ambientEdgeLightingIntensity: Float = 0.85
+    var stageShowLockScreenClock: Bool = false
 
     // Playback & Connect
     var autoplayEnabled: Bool = true
@@ -449,6 +452,9 @@ struct AppSettings: Codable, Sendable {
         stageBeatIntensity = try c.decodeIfPresent(Float.self, forKey: .stageBeatIntensity) ?? 1.0
         stageShowTrackWatermark = try c.decodeIfPresent(Bool.self, forKey: .stageShowTrackWatermark) ?? true
         stagePulseOverlayEnabled = try c.decodeIfPresent(Bool.self, forKey: .stagePulseOverlayEnabled) ?? true
+        ambientEdgeLightingEnabled = try c.decodeIfPresent(Bool.self, forKey: .ambientEdgeLightingEnabled) ?? false
+        ambientEdgeLightingIntensity = try c.decodeIfPresent(Float.self, forKey: .ambientEdgeLightingIntensity) ?? 0.85
+        stageShowLockScreenClock = try c.decodeIfPresent(Bool.self, forKey: .stageShowLockScreenClock) ?? false
 
         autoplayEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoplayEnabled) ?? true
         connectRelayUrl = try c.decodeIfPresent(String.self, forKey: .connectRelayUrl) ?? "wss://cadence-connect.sidhparikh.workers.dev"

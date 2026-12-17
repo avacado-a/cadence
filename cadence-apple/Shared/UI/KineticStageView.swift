@@ -256,6 +256,10 @@ struct KineticStageView: View {
                         .allowsHitTesting(false)
                 }
 
+                if audioEngine.settings.stageShowLockScreenClock {
+                    lockScreenClockOverlay
+                }
+
                 if audioEngine.settings.stageShowTrackWatermark && (isWallpaperMode || !showHud) {
                     trackWatermarkBadge
                 }
@@ -804,6 +808,8 @@ struct KineticStageView: View {
                         .onChange(of: audioEngine.settings.stagePulseOverlayEnabled) { _, _ in audioEngine.saveSettings() }
                     Toggle("Corner Track Badge", isOn: $audioEngine.settings.stageShowTrackWatermark)
                         .onChange(of: audioEngine.settings.stageShowTrackWatermark) { _, _ in audioEngine.saveSettings() }
+                    Toggle("Lock-Screen Clock", isOn: $audioEngine.settings.stageShowLockScreenClock)
+                        .onChange(of: audioEngine.settings.stageShowLockScreenClock) { _, _ in audioEngine.saveSettings() }
 
                     #if os(macOS)
                     Divider().background(Color.white.opacity(0.14))
@@ -811,6 +817,11 @@ struct KineticStageView: View {
                         .onChange(of: audioEngine.settings.desktopWallpaperEnabled) { _, enabled in
                             audioEngine.saveSettings()
                             DesktopWallpaperManager.shared.sync(enabled: enabled, audioEngine: audioEngine)
+                        }
+                    Toggle("Ambient Edge Lighting", isOn: $audioEngine.settings.ambientEdgeLightingEnabled)
+                        .onChange(of: audioEngine.settings.ambientEdgeLightingEnabled) { _, enabled in
+                            audioEngine.saveSettings()
+                            AmbientEdgeLightingManager.shared.sync(enabled: enabled, audioEngine: audioEngine)
                         }
                     #endif
                 }
@@ -824,9 +835,179 @@ struct KineticStageView: View {
             .padding(.trailing, 20)
         }
     }
+    private var lockScreenClockOverlay: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            lockScreenClockBody(now: context.date)
+        }
+    }
+
+    @ViewBuilder
+    private func lockScreenClockBody(now: Date) -> some View {
+            ZStack {
+                VStack(spacing: 4) {
+                    Text(now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.82))
+                    Text(now.formatted(.dateTime.hour().minute()))
+                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.92))
+                        .shadow(color: .black.opacity(0.45), radius: 14, y: 4)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 44)
+                .allowsHitTesting(false)
+
+                if !isWallpaperMode {
+                    VStack(spacing: 12) {
+                        Button { audioEngine.skipPrevious() } label: {
+                            Image(systemName: "backward.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .frame(width: 34, height: 34)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        Button { audioEngine.togglePlayPause() } label: {
+                            Image(systemName: audioEngine.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .frame(width: 38, height: 38)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        Button { audioEngine.skipNext() } label: {
+                            Image(systemName: "forward.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .frame(width: 34, height: 34)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .padding(.leading, 22)
+                }
+            }
+    }
 }
 
 #if os(macOS)
+@MainActor
+final class AmbientEdgeLightingManager {
+    static let shared = AmbientEdgeLightingManager()
+
+    private var windows: [NSWindow] = []
+    private weak var boundEngine: CadenceAudioEngine?
+    private var screenObserver: NSObjectProtocol?
+
+    private init() {}
+
+    func sync(enabled: Bool, audioEngine: CadenceAudioEngine) {
+        boundEngine = audioEngine
+        if enabled {
+            start(audioEngine: audioEngine)
+        } else {
+            stop()
+        }
+    }
+
+    func start(audioEngine: CadenceAudioEngine) {
+        stop()
+        boundEngine = audioEngine
+        let screens = NSScreen.screens
+        for screen in screens {
+            let win = NSWindow(
+                contentRect: screen.frame,
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false,
+                screen: screen
+            )
+            win.setFrame(screen.frame, display: false)
+            win.isOpaque = false
+            win.backgroundColor = .clear
+            win.ignoresMouseEvents = true
+            win.hasShadow = false
+            win.level = .floating
+            win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            let hosting = NSHostingView(rootView: AmbientEdgeLightingView(audioEngine: audioEngine))
+            hosting.sizingOptions = []
+            hosting.frame = NSRect(origin: .zero, size: screen.frame.size)
+            win.contentView = hosting
+            win.orderFrontRegardless()
+            windows.append(win)
+        }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let eng = self.boundEngine, eng.settings.ambientEdgeLightingEnabled else { return }
+                self.start(audioEngine: eng)
+            }
+        }
+    }
+
+    func stop() {
+        if let obs = screenObserver {
+            NotificationCenter.default.removeObserver(obs)
+            screenObserver = nil
+        }
+        for w in windows {
+            w.orderOut(nil)
+            w.close()
+        }
+        windows.removeAll()
+    }
+}
+
+private struct AmbientEdgeLightingView: View {
+    @ObservedObject var audioEngine: CadenceAudioEngine
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            edgeLightingBody(t: timeline.date.timeIntervalSinceReferenceDate)
+        }
+    }
+
+    @ViewBuilder
+    private func edgeLightingBody(t: TimeInterval) -> some View {
+            let (_, rawBeat) = audioEngine.fftAnalyzer.sampleSpectrum()
+            let beat = Double(rawBeat)
+            let intensity = Double(audioEngine.settings.ambientEdgeLightingIntensity)
+            let pulse = audioEngine.isPlaying
+                ? (0.55 + 0.45 * min(1.0, beat * 1.35))
+                : (0.30 + 0.10 * sin(t * 1.2))
+            let alpha = min(1.0, max(0.15, intensity * pulse))
+            let hue = Double(abs((audioEngine.currentTrack?.id ?? "cadence").hashValue % 360)) / 360.0
+            let baseColor = Color(hue: hue, saturation: 0.80, brightness: 0.96)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                baseColor.opacity(alpha * 0.95),
+                                baseColor.opacity(alpha * 0.55),
+                                Color.white.opacity(alpha * 0.35),
+                                baseColor.opacity(alpha * 0.95)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 10 + CGFloat(beat * 8)
+                    )
+                    .blur(radius: 14)
+
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(baseColor.opacity(alpha * 0.75), lineWidth: 3)
+                    .blur(radius: 3)
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+    }
+}
+
 @MainActor
 final class DesktopWallpaperManager {
     static let shared = DesktopWallpaperManager()
