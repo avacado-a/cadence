@@ -557,22 +557,14 @@ final class CadenceAudioEngine: ObservableObject {
             guard let self, self.isUsingWebViewPlayer else { return }
             let vid = self.currentTrack?.id ?? ""
             let step = self.webViewRetryStepByVideoId[vid] ?? 0
-            if !vid.isEmpty && step < 3 && msg.contains("timed out") {
-                self.webViewRetryStepByVideoId[vid] = step + 1
-                let nextUrl: String
-                switch step {
-                case 0:
-                    nextUrl = "https://www.youtube.com/watch?v={videoId}"
-                case 1:
-                    nextUrl = "https://www.youtube.com/embed/{videoId}?autoplay=1&playsinline=1&rel=0"
-                default:
-                    nextUrl = "https://m.youtube.com/watch?v={videoId}"
-                }
+            if !vid.isEmpty && step == 0 && msg.contains("timed out") {
+                self.webViewRetryStepByVideoId[vid] = 1
+                let nextUrl = "https://www.youtube.com/watch?v={videoId}"
                 self.connectClient.sendDebugLog(
                     level: "warn",
                     category: "playback",
                     message: "webview_player_retry",
-                    meta: ["videoId": vid, "step": "\(step + 1)", "url": nextUrl, "error": msg]
+                    meta: ["videoId": vid, "step": "1", "url": nextUrl, "error": msg]
                 )
                 self.isBuffering = true
                 self.webViewPlayer.clearPreloaded()
@@ -583,6 +575,42 @@ final class CadenceAudioEngine: ObservableObject {
                     rate: self.settings.playbackSpeed,
                     urlTemplate: nextUrl
                 )
+                return
+            }
+            if !vid.isEmpty && step < 2 {
+                self.webViewRetryStepByVideoId[vid] = 2
+                let gen = self.playbackGeneration
+                let resumeMs = self.positionMs
+                self.isBuffering = true
+                self.isUsingWebViewPlayer = false
+                self.playbackError = nil
+                self.connectClient.sendDebugLog(
+                    level: "warn",
+                    category: "playback",
+                    message: "webview_fallback_to_native",
+                    meta: ["videoId": vid, "error": msg]
+                )
+                Task { [weak self] in
+                    guard let self, gen == self.playbackGeneration else { return }
+                    if let resolved = await self.streamResolver.resolve(
+                        videoId: vid,
+                        forceRefresh: true
+                    ), gen == self.playbackGeneration {
+                        self.startStreamingPlayback(format: resolved.audio, startAtMs: resumeMs, generation: gen)
+                        self.cacheStreamInBackground(videoId: vid, format: resolved.audio)
+                        return
+                    }
+                    guard gen == self.playbackGeneration else { return }
+                    self.isBuffering = false
+                    self.isPlaying = false
+                    self.playbackError = msg
+                    self.connectClient.sendDebugLog(
+                        level: "error",
+                        category: "playback",
+                        message: "webview_player_failed",
+                        meta: ["videoId": vid, "error": msg]
+                    )
+                }
                 return
             }
             self.isBuffering = false

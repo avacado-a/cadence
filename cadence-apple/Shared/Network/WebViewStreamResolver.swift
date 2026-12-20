@@ -336,7 +336,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             readyWv.evaluateJavaScript(js, completionHandler: nil)
 
             timeoutTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
                 guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
                 let errMsg = "WebView player timed out (\(self.lastJsState))"
                 self.stop()
@@ -377,7 +377,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         wv.load(URLRequest(url: url))
 
         timeoutTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
             guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
             let errMsg = "WebView player timed out (\(self.lastJsState))"
             self.stop()

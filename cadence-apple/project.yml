@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.0.0v11"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "1.0.0v12"
+    CURRENT_PROJECT_VERSION: "12"
 targets:
   Cadence:
     type: application
