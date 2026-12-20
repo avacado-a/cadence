@@ -335,8 +335,9 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             timeoutTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 14_000_000_000)
                 guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
-                self.onError?("WebView player timed out (\(self.lastJsState))")
+                let errMsg = "WebView player timed out (\(self.lastJsState))"
                 self.stop()
+                self.onError?(errMsg)
             }
             return
         }
@@ -372,8 +373,9 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 14_000_000_000)
             guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
-            self.onError?("WebView player timed out (\(self.lastJsState))")
+            let errMsg = "WebView player timed out (\(self.lastJsState))"
             self.stop()
+            self.onError?(errMsg)
         }
     }
 
@@ -616,16 +618,18 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
                 timeoutTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 30_000_000_000)
                     guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
-                    self.onError?("WebView player timed out (\(self.lastJsState))")
+                    let errMsg = "WebView player timed out (\(self.lastJsState))"
                     self.stop()
+                    self.onError?(errMsg)
                 }
             }
             return
         }
 
         if err != 0 && !hasReportedReady {
-            onError?("WebView media error (\(err))")
+            let errMsg = "WebView media error (\(err))"
             stop()
+            onError?(errMsg)
             return
         }
 
