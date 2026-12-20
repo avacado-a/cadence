@@ -146,6 +146,8 @@ struct ArtistDetail: Sendable {
 struct UpNextResult: Sendable {
     let tracks: [Track]
     let relatedBrowseId: String?
+    var automixPlaylistId: String? = nil
+    var continuation: String? = nil
 }
 
 struct LyricWord: Identifiable, Equatable, Codable, Sendable {

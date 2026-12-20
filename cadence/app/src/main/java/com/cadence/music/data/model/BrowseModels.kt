@@ -142,4 +142,5 @@ data class UpNextResult(
     val relatedBrowseId: String? = null,
     val automixPlaylistId: String? = null,
     val currentCounterpartId: String? = null,
+    val continuation: String? = null,
 )

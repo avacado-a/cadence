@@ -78,7 +78,7 @@ final class YtmClient: @unchecked Sendable {
         return Array(NSOrderedSet(array: results)) as? [String] ?? results
     }
 
-    func fetchUpNext(videoId: String, playlistId: String? = nil) async -> UpNextResult {
+    func fetchUpNext(videoId: String, playlistId: String? = nil, continuation: String? = nil) async -> UpNextResult {
         var extra: JsonDict = [
             "videoId": videoId,
             "isAudioOnly": true,
@@ -89,12 +89,28 @@ final class YtmClient: @unchecked Sendable {
         } else {
             extra["playlistId"] = "RDAMVM\(videoId)"
         }
+        if let continuation, !continuation.isEmpty {
+            extra["continuation"] = continuation
+        }
         guard let root = await postInnerTube(endpoint: "next", extra: extra) else {
             return UpNextResult(tracks: [], relatedBrowseId: nil)
         }
         let tracks = parseUpNextTracks(root)
         let relatedId = findRelatedBrowseId(root)
-        return UpNextResult(tracks: tracks, relatedBrowseId: relatedId)
+        var automixId: String? = nil
+        walkDict(root) { dict in
+            if automixId == nil,
+               let preview = dict["automixPreviewVideoRenderer"] as? JsonDict,
+               let content = preview["content"] as? JsonDict,
+               let video = content["automixPlaylistVideoRenderer"] as? JsonDict,
+               let nav = video["navigationEndpoint"] as? JsonDict,
+               let watch = nav["watchPlaylistEndpoint"] as? JsonDict,
+               let pid = watch["playlistId"] as? String, !pid.isEmpty {
+                automixId = pid
+            }
+        }
+        let nextToken = findContinuation(root)
+        return UpNextResult(tracks: tracks, relatedBrowseId: relatedId, automixPlaylistId: automixId, continuation: nextToken)
     }
 
     func fetchRelated(browseId: String) async -> [Track] {
@@ -224,12 +240,27 @@ final class YtmClient: @unchecked Sendable {
         }
     }
 
-    func pingTrackingUrl(_ rawUrl: String) async {
-        guard var comps = URLComponents(string: rawUrl) else { return }
-        let cpn = Self.randomCpn()
+    func pingTrackingUrl(_ rawUrl: String, cpn: String? = nil, extraParams: [String: String] = [:]) async {
+        let normalized = rawUrl.replacingOccurrences(of: "https://s.youtube.com", with: "https://music.youtube.com")
+        guard var comps = URLComponents(string: normalized) else { return }
+        let effectiveCpn = (cpn?.isEmpty == false) ? cpn! : Self.randomCpn()
         var items = comps.queryItems ?? []
-        if !items.contains(where: { $0.name == "cpn" }) {
-            items.append(URLQueryItem(name: "cpn", value: cpn))
+        func setParam(_ name: String, _ value: String) {
+            if let idx = items.firstIndex(where: { $0.name == name }) {
+                items[idx] = URLQueryItem(name: name, value: value)
+            } else {
+                items.append(URLQueryItem(name: name, value: value))
+            }
+        }
+        setParam("ver", "2")
+        setParam("c", "WEB_REMIX")
+        setParam("cver", "1.20250101.01.00")
+        setParam("cpn", effectiveCpn)
+        setParam("muted", "0")
+        setParam("volume", "100")
+        setParam("lact", "1000")
+        for (k, v) in extraParams {
+            setParam(k, v)
         }
         comps.queryItems = items
         guard let url = comps.url else { return }
@@ -740,7 +771,7 @@ final class YtmClient: @unchecked Sendable {
 
     private func returnNil() -> String? { nil }
 
-    private static func randomCpn() -> String {
+    static func randomCpn() -> String {
         let chars = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
         return String((0..<16).map { _ in chars.randomElement()! })
     }

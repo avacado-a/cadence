@@ -201,13 +201,20 @@ class YtmClient(
         return YtmParsers.parseArtistDetail(root, browseId)
     }
 
-    suspend fun getUpNext(videoId: String, playlistId: String? = null): UpNextResult {
+    suspend fun getUpNext(
+        videoId: String,
+        playlistId: String? = null,
+        continuation: String? = null,
+    ): UpNextResult {
         val effectivePlaylistId = playlistId?.takeIf { it.isNotBlank() } ?: "RDAMVM$videoId"
         val extra = mutableMapOf<String, JsonElementBuilderValue>(
             "videoId" to JsonElementBuilderValue.Str(videoId),
             "playlistId" to JsonElementBuilderValue.Str(effectivePlaylistId),
             "isAudioOnly" to JsonElementBuilderValue.Bool(true),
         )
+        if (!continuation.isNullOrBlank()) {
+            extra["continuation"] = JsonElementBuilderValue.Str(continuation)
+        }
         val root = postInnerTube("next", extra) ?: return UpNextResult()
         return YtmParsers.parseUpNext(root)
     }

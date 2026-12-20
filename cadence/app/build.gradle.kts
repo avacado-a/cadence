@@ -14,8 +14,8 @@ android {
         applicationId = "com.cadence.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.0v2"
+        versionCode = 5
+        versionName = "1.0.0v5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

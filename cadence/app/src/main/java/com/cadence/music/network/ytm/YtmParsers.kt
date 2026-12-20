@@ -259,6 +259,7 @@ object YtmParsers {
         val tracks = mutableListOf<Track>()
         var automixPlaylistId: String? = null
         var counterpartId: String? = null
+        var continuation: String? = null
 
         tabs.forEachIndexed { idx, tabEl ->
             val tabRenderer = tabEl.jsonObject.obj("tabRenderer") ?: return@forEachIndexed
@@ -294,6 +295,12 @@ object YtmParsers {
                                 automixPlaylistId = it
                             }
                     }
+                    queueRenderer?.arr("continuations")?.forEach { cEl ->
+                        val cObj = cEl.jsonObject
+                        val token = cObj.obj("nextRadioContinuationData")?.str("continuation")
+                            ?: cObj.obj("nextContinuationData")?.str("continuation")
+                        if (!token.isNullOrBlank()) continuation = token
+                    }
                 }
             }
         }
@@ -304,6 +311,7 @@ object YtmParsers {
             relatedBrowseId = relatedBrowseId,
             automixPlaylistId = automixPlaylistId,
             currentCounterpartId = counterpartId,
+            continuation = continuation,
         )
     }
 

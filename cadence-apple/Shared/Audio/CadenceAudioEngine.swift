@@ -442,6 +442,13 @@ final class CadenceAudioEngine: ObservableObject {
     private var sponsorSegments: [SponsorSegment] = []
     private var lastSkippedSegmentEndMs = -1
     private var isFetchingAutoplay = false
+    private var radioSeedTrackId: String? = nil
+    private var radioPlaylistId: String? = nil
+    private var radioContinuation: String? = nil
+    private var currentCpn: String = ""
+    private var currentWatchtimeUrl: String? = nil
+    private var lastWatchtimeBucket: Int = 0
+    private var watchtimeFinalSent: Bool = false
     #if os(macOS)
     private var macAudioTap: AnyObject?
     #endif
@@ -746,6 +753,9 @@ final class CadenceAudioEngine: ObservableObject {
             autoplayStartIndex = nil
             shuffleEnabled = false
         }
+        radioSeedTrackId = track.id
+        radioPlaylistId = nil
+        radioContinuation = nil
 
         loadAndPlay(track: track, startAtMs: startAtMs)
 
@@ -753,6 +763,12 @@ final class CadenceAudioEngine: ObservableObject {
         if queue.count <= 1 && settings.autoplayEnabled {
             Task {
                 let upNext = await ytmClient.fetchUpNext(videoId: track.id)
+                if let automix = upNext.automixPlaylistId, !automix.isEmpty {
+                    radioPlaylistId = automix
+                }
+                if let cont = upNext.continuation, !cont.isEmpty {
+                    radioContinuation = cont
+                }
                 let filtered = upNext.tracks.filter { $0.id != track.id }
                 if !filtered.isEmpty, currentTrack?.id == track.id {
                     autoplayStartIndex = queue.count
@@ -870,14 +886,16 @@ final class CadenceAudioEngine: ObservableObject {
         publishConnectState()
     }
 
-    func skipNext() {
+    func skipNext(naturalEnd: Bool = false) {
         guard !queue.isEmpty else { return }
         if repeatMode == .one, let cur = currentTrack {
+            reportCurrentWatchtimeFinal(state: naturalEnd ? "ended" : "paused")
             seekTo(ms: 0)
             if !isPlaying { togglePlayPause() }
             _ = cur
             return
         }
+        reportCurrentWatchtimeFinal(state: naturalEnd ? "ended" : "paused")
         if queueIndex + 1 < queue.count {
             queueIndex += 1
             loadAndPlay(track: queue[queueIndex])
@@ -887,7 +905,18 @@ final class CadenceAudioEngine: ObservableObject {
         } else if settings.autoplayEnabled, let cur = currentTrack {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                let upNext = await self.ytmClient.fetchUpNext(videoId: cur.id)
+                let seedId = self.radioSeedTrackId ?? cur.id
+                let upNext = await self.ytmClient.fetchUpNext(
+                    videoId: seedId,
+                    playlistId: self.radioPlaylistId,
+                    continuation: self.radioContinuation
+                )
+                if let cont = upNext.continuation, !cont.isEmpty {
+                    self.radioContinuation = cont
+                }
+                if self.radioPlaylistId == nil, let automix = upNext.automixPlaylistId, !automix.isEmpty {
+                    self.radioPlaylistId = automix
+                }
                 let existingIds = Set(self.queue.map(\.id))
                 let unseen = upNext.tracks.filter { !existingIds.contains($0.id) }
                 let toAdd = unseen.isEmpty ? upNext.tracks.filter { $0.id != cur.id } : unseen
@@ -915,7 +944,18 @@ final class CadenceAudioEngine: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.isFetchingAutoplay = false }
-            let upNext = await self.ytmClient.fetchUpNext(videoId: track.id)
+            let seedId = self.radioSeedTrackId ?? track.id
+            let upNext = await self.ytmClient.fetchUpNext(
+                videoId: seedId,
+                playlistId: self.radioPlaylistId,
+                continuation: self.radioContinuation
+            )
+            if let cont = upNext.continuation, !cont.isEmpty {
+                self.radioContinuation = cont
+            }
+            if self.radioPlaylistId == nil, let automix = upNext.automixPlaylistId, !automix.isEmpty {
+                self.radioPlaylistId = automix
+            }
             let existingIds = Set(self.queue.map(\.id))
             let filtered = upNext.tracks.filter { !existingIds.contains($0.id) }
             if !filtered.isEmpty, self.currentTrack?.id == track.id {
@@ -943,6 +983,9 @@ final class CadenceAudioEngine: ObservableObject {
 
     func jumpToQueueIndex(_ idx: Int) {
         guard queue.indices.contains(idx) else { return }
+        if idx != queueIndex {
+            reportCurrentWatchtimeFinal(state: "paused")
+        }
         queueIndex = idx
         loadAndPlay(track: queue[idx])
     }
@@ -1053,6 +1096,10 @@ final class CadenceAudioEngine: ObservableObject {
         playbackError = nil
         currentStreamingClient = nil
         streamingRetryCount = 0
+        currentCpn = YtmClient.randomCpn()
+        currentWatchtimeUrl = nil
+        lastWatchtimeBucket = 0
+        watchtimeFinalSent = false
         positionMs = startAtMs
         durationMs = track.durationSeconds * 1000
         lyrics = nil
@@ -1140,8 +1187,12 @@ final class CadenceAudioEngine: ObservableObject {
                         "urlHost": URL(string: resolved.audio.url)?.host ?? "unknown",
                     ]
                 )
+                if let wt = resolved.watchtimeTrackingUrl, !wt.isEmpty {
+                    currentWatchtimeUrl = wt
+                }
                 if let pb = resolved.playbackTrackingUrl, settings.syncHistoryToYtm && !settings.incognitoMode {
-                    Task { await ytmClient.pingTrackingUrl(pb) }
+                    let cpn = currentCpn
+                    Task { await ytmClient.pingTrackingUrl(pb, cpn: cpn, extraParams: ["state": "playing", "rt": "0", "cmt": "0"]) }
                 }
 
                 // Audio-only IOS stream (2-4 MB): fast parallel range download -> AVAudioEngine
@@ -1423,7 +1474,7 @@ final class CadenceAudioEngine: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.playbackGeneration == gen else { return }
-                self.skipNext()
+                self.skipNext(naturalEnd: true)
             }
         }
 
@@ -1704,7 +1755,58 @@ final class CadenceAudioEngine: ObservableObject {
 
     private func handleSegmentCompleted(scheduleGen: Int) {
         guard scheduleGen == scheduleGeneration, isPlaying else { return }
-        skipNext()
+        skipNext(naturalEnd: true)
+    }
+
+    private func checkWatchtimeProgress() {
+        guard !watchtimeFinalSent, positionMs >= 15_000,
+              settings.syncHistoryToYtm, !settings.incognitoMode,
+              let watchUrl = currentWatchtimeUrl, !currentCpn.isEmpty else { return }
+        let elapsedSec = max(1, positionMs / 1000)
+        let bucket: Int
+        if elapsedSec >= 180 { bucket = (elapsedSec / 60) + 10 }
+        else if elapsedSec >= 120 { bucket = 4 }
+        else if elapsedSec >= 60 { bucket = 3 }
+        else if elapsedSec >= 30 { bucket = 2 }
+        else { bucket = 1 }
+        guard bucket > lastWatchtimeBucket else { return }
+        lastWatchtimeBucket = bucket
+        let durSec = max(1, durationMs / 1000)
+        let cpn = currentCpn
+        Task {
+            await ytmClient.pingTrackingUrl(watchUrl, cpn: cpn, extraParams: [
+                "st": "0",
+                "et": "\(elapsedSec)",
+                "cmt": "\(elapsedSec)",
+                "rt": "\(elapsedSec)",
+                "len": "\(durSec)",
+                "state": "playing",
+                "el": "detailpage",
+                "final": "0",
+            ])
+        }
+    }
+
+    private func reportCurrentWatchtimeFinal(state: String) {
+        guard !watchtimeFinalSent,
+              settings.syncHistoryToYtm, !settings.incognitoMode,
+              let watchUrl = currentWatchtimeUrl, !currentCpn.isEmpty else { return }
+        watchtimeFinalSent = true
+        let durSec = max(1, durationMs / 1000)
+        let elapsedSec = state == "ended" ? durSec : max(1, positionMs / 1000)
+        let cpn = currentCpn
+        Task {
+            await ytmClient.pingTrackingUrl(watchUrl, cpn: cpn, extraParams: [
+                "st": "0",
+                "et": "\(elapsedSec)",
+                "cmt": "\(elapsedSec)",
+                "rt": "\(elapsedSec)",
+                "len": "\(durSec)",
+                "state": state,
+                "el": "detailpage",
+                "final": "1",
+            ])
+        }
     }
 
     private func startProgressTimer() {
@@ -1740,6 +1842,7 @@ final class CadenceAudioEngine: ObservableObject {
             ms = Int(Double(currentFrame) / file.processingFormat.sampleRate * 1000.0)
         }
         positionMs = max(0, min(max(1, durationMs), ms))
+        checkWatchtimeProgress()
         savePlaybackState(force: false)
 
         if settings.skipSponsorSegments {

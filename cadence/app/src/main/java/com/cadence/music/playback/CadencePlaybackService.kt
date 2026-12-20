@@ -240,7 +240,11 @@ class CadencePlaybackService : MediaLibraryService() {
                 if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET && player.audioSessionId > 0) {
                     appContainer.audioEffectsManager.attachToSession(player.audioSessionId)
                 }
-                updatePlaybackLocks(isPlaying || player.playbackState == Player.STATE_BUFFERING)
+                updatePlaybackLocks(
+                    isPlaying ||
+                        player.playbackState == Player.STATE_BUFFERING ||
+                        (player.playbackState == Player.STATE_ENDED && appContainer.settingsRepository.settings.value.endlessRadioEnabled)
+                )
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -254,7 +258,11 @@ class CadencePlaybackService : MediaLibraryService() {
                         appContainer.streamResolver.clearFailedClients(it)
                     }
                 }
-                updatePlaybackLocks(player.isPlaying || playbackState == Player.STATE_BUFFERING)
+                updatePlaybackLocks(
+                    player.isPlaying ||
+                        playbackState == Player.STATE_BUFFERING ||
+                        (playbackState == Player.STATE_ENDED && appContainer.settingsRepository.settings.value.endlessRadioEnabled)
+                )
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -298,6 +306,13 @@ class CadencePlaybackService : MediaLibraryService() {
                     player.play()
                 } else {
                     retryCountByTrack.remove(mediaId)
+                    Log.w("CadencePlayback", "Exhausted retries on $mediaId; skipping to next track")
+                    if (player.hasNextMediaItem()) {
+                        player.seekToNextMediaItem()
+                        player.playWhenReady = true
+                        player.prepare()
+                        player.play()
+                    }
                 }
             }
         })
@@ -360,7 +375,7 @@ class CadencePlaybackService : MediaLibraryService() {
                 .build()
         }
 
-        val forceRefresh = selectedStreamsByTrack[videoId] == null
+        val forceRefresh = selectedStreamsByTrack[videoId] == null || (retryCountByTrack[videoId] ?: 0) > 0
         val streams = runBlocking(Dispatchers.IO) {
             appContainer.streamResolver.resolve(videoId, forceRefresh = forceRefresh)
                 ?: appContainer.streamResolver.resolve(videoId, forceRefresh = true)

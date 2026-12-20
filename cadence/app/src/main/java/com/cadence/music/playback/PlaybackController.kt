@@ -157,6 +157,11 @@ class PlaybackController(
     private var currentTrackingInfo: PlaybackTrackingInfo? = null
     private var currentCpn: String = ""
     private var watchtimeReported = false
+    private var lastWatchtimeBucket = 0
+    private var watchtimeFinalSent = false
+    private var radioSeedTrackId: String? = null
+    private var radioPlaylistId: String? = null
+    private var radioContinuation: String? = null
     private var sleepJob: Job? = null
     private var wasVideoBeforeBackground = false
     private var pendingAutoPlay = false
@@ -233,6 +238,9 @@ class PlaybackController(
                     player.volume = 1f
                 }
                 player.skipSilenceEnabled = settingsRepo.settings.value.skipSilence
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    reportCurrentWatchtimeFinal(state = "ended")
+                }
                 val isItemVideo = mediaItem?.localConfiguration?.uri?.host == "video"
                 _isVideoMode.value = isItemVideo
                 setVideoTrackDisabled(!isItemVideo)
@@ -261,8 +269,11 @@ class PlaybackController(
                     player.playWhenReady = true
                     player.play()
                 }
-                if (playbackState == Player.STATE_ENDED && settingsRepo.settings.value.endlessRadioEnabled) {
-                    loadMoreRadioIfNeeded()
+                if (playbackState == Player.STATE_ENDED) {
+                    reportCurrentWatchtimeFinal(state = "ended")
+                    if (settingsRepo.settings.value.endlessRadioEnabled) {
+                        loadMoreRadioIfNeeded()
+                    }
                 }
             }
         })
@@ -280,6 +291,9 @@ class PlaybackController(
         cancelCrossfade()
         val list = if (newQueue.isEmpty()) listOf(track) else newQueue
         val idx = startIndex.coerceIn(0, list.lastIndex)
+        radioSeedTrackId = list[idx].id
+        radioPlaylistId = null
+        radioContinuation = null
         if (list.size <= 1) {
             _queueSourceLabel.value = sourceLabel ?: "Radio • ${track.title}"
             _autoplayStartIndex.value = 1
@@ -339,6 +353,7 @@ class PlaybackController(
     }
 
     fun skipNext() {
+        reportCurrentWatchtimeFinal(state = "paused")
         cancelPrefetch()
         cancelCrossfade()
         exoPlayer?.let { p ->
@@ -398,6 +413,9 @@ class PlaybackController(
 
     fun jumpToQueueIndex(index: Int) {
         if (index !in _queue.value.indices) return
+        if (index != _currentIndex.value) {
+            reportCurrentWatchtimeFinal(state = "paused")
+        }
         cancelPrefetch()
         cancelCrossfade()
         exoPlayer?.let { p ->
@@ -785,6 +803,8 @@ class PlaybackController(
         _skippedSegmentUndo.value = null
         currentCpn = generateCpn()
         watchtimeReported = false
+        lastWatchtimeBucket = 0
+        watchtimeFinalSent = false
         currentTrackingInfo = null
 
         val sNow = settingsRepo.settings.value
@@ -857,7 +877,18 @@ class PlaybackController(
             )
 
             // 2. Fetch Up Next / Counterpart / Lyrics / Related
-            val upNext = ytmClient.getUpNext(track.id)
+            val seedId = radioSeedTrackId ?: track.id
+            val upNext = ytmClient.getUpNext(
+                videoId = seedId,
+                playlistId = radioPlaylistId,
+                continuation = if (seedId == track.id) null else radioContinuation,
+            )
+            if (radioPlaylistId == null && !upNext.automixPlaylistId.isNullOrBlank()) {
+                radioPlaylistId = upNext.automixPlaylistId
+            }
+            if (!upNext.continuation.isNullOrBlank()) {
+                radioContinuation = upNext.continuation
+            }
             if (upNext.currentCounterpartId != null && _currentTrack.value?.id == track.id) {
                 val updated = track.copy(counterpartVideoId = upNext.currentCounterpartId)
                 _currentTrack.value = updated
@@ -880,8 +911,17 @@ class PlaybackController(
                         }
                     }
                 } else if (needsAutoplayAppend) {
-                    val seedId = _queue.value.lastOrNull()?.id ?: track.id
-                    val seedUpNext = if (seedId == track.id) upNext else ytmClient.getUpNext(seedId)
+                    val seedUpNext = if (!radioContinuation.isNullOrBlank() || !radioPlaylistId.isNullOrBlank()) {
+                        val more = ytmClient.getUpNext(
+                            videoId = seedId,
+                            playlistId = radioPlaylistId,
+                            continuation = radioContinuation,
+                        )
+                        if (!more.continuation.isNullOrBlank()) radioContinuation = more.continuation
+                        more
+                    } else {
+                        upNext
+                    }
                     val existingIds = _queue.value.map { it.id }.toSet()
                     val extra = seedUpNext.tracks.filter { it.id !in existingIds }
                     if (extra.isNotEmpty()) {
@@ -954,8 +994,13 @@ class PlaybackController(
         val current = _currentTrack.value ?: return
         if (_isRefreshingRadio.value) return
         _isRefreshingRadio.value = true
+        radioSeedTrackId = current.id
+        radioPlaylistId = null
+        radioContinuation = null
         scope.launch(Dispatchers.IO) {
             val upNext = ytmClient.getUpNext(current.id)
+            if (!upNext.automixPlaylistId.isNullOrBlank()) radioPlaylistId = upNext.automixPlaylistId
+            if (!upNext.continuation.isNullOrBlank()) radioContinuation = upNext.continuation
             val fresh = upNext.tracks.filter { it.id != current.id }
             scope.launch(Dispatchers.Main.immediate) {
                 if (fresh.isNotEmpty()) {
@@ -988,8 +1033,18 @@ class PlaybackController(
     private fun loadMoreRadioIfNeeded() {
         val current = _currentTrack.value ?: return
         scope.launch(Dispatchers.IO) {
-            val seedId = _queue.value.lastOrNull()?.id ?: current.id
-            val upNext = ytmClient.getUpNext(seedId)
+            val seedId = radioSeedTrackId ?: current.id
+            val upNext = ytmClient.getUpNext(
+                videoId = seedId,
+                playlistId = radioPlaylistId,
+                continuation = radioContinuation,
+            )
+            if (!upNext.continuation.isNullOrBlank()) {
+                radioContinuation = upNext.continuation
+            }
+            if (radioPlaylistId == null && !upNext.automixPlaylistId.isNullOrBlank()) {
+                radioPlaylistId = upNext.automixPlaylistId
+            }
             val existingIds = _queue.value.map { it.id }.toSet()
             val fresh = upNext.tracks.filter { it.id !in existingIds }
             if (fresh.isNotEmpty()) {
@@ -1051,7 +1106,7 @@ class PlaybackController(
     ) {
         val key = "audio_v3_$trackId"
         repeat(2) {
-            if (!kotlinx.coroutines.currentCoroutineContext().let { kotlinx.coroutines.Job().let { true } }) return
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return
             val resolved = streamResolver.resolve(trackId) ?: return
             val selected = StreamSelector.select(
                 streams = resolved,
@@ -1061,7 +1116,6 @@ class PlaybackController(
                 wantVideo = false,
             )
             val audio = selected.audio ?: return
-            CadencePlaybackService.selectedStreamsByTrack[trackId] = selected
             val totalLen = audio.contentLength.takeIf { it > 0L }
                 ?: android.net.Uri.parse(audio.url).getQueryParameter("clen")?.toLongOrNull()
                 ?: -1L
@@ -1072,7 +1126,12 @@ class PlaybackController(
                     playbackCache.applyContentMetadataMutations(key, mutations)
                 }
                 val already = runCatching { playbackCache.getCachedBytes(key, 0L, totalLen) }.getOrDefault(0L)
-                if (already >= totalLen) return
+                if (already >= totalLen) {
+                    if (trackId != _currentTrack.value?.id) {
+                        CadencePlaybackService.selectedStreamsByTrack[trackId] = selected
+                    }
+                    return
+                }
             }
             val ua = streamResolver.userAgentForClient(audio.sourceClient)
             val spec = DataSpec.Builder()
@@ -1088,8 +1147,14 @@ class PlaybackController(
             val result = runCatching { writer.cache() }
             if (activeCacheWriter === writer) activeCacheWriter = null
             if (activePrefetchVideoId == trackId) activePrefetchVideoId = null
-            if (result.isSuccess) return
-            // Failed (e.g. 403 on IOS): clean up partial entry, mark client failed, and retry with NewPipe
+            if (result.isSuccess) {
+                if (trackId != _currentTrack.value?.id) {
+                    CadencePlaybackService.selectedStreamsByTrack[trackId] = selected
+                }
+                return
+            }
+            // Failed (e.g. 403 on IOS): clean up partial entry, drop cached stream, mark client failed, and retry
+            CadencePlaybackService.selectedStreamsByTrack.remove(trackId)
             streamResolver.markClientFailed(trackId, audio.sourceClient)
             runCatching { playbackCache.removeResource(key) }
         }
@@ -1106,24 +1171,65 @@ class PlaybackController(
     }
 
     private fun checkWatchtimeSync(posMs: Long, durMs: Long) {
-        if (watchtimeReported || posMs < 10_000L) return
+        if (watchtimeFinalSent || posMs < 15_000L) return
         val s = settingsRepo.settings.value
         if (s.incognitoMode || !s.syncHistoryToYtm) return
         val watchUrl = currentTrackingInfo?.watchtimeUrl ?: return
+        val elapsedSec = (posMs / 1000L).coerceAtLeast(1L)
+        val bucket = when {
+            elapsedSec >= 180L -> (elapsedSec / 60L).toInt() + 10
+            elapsedSec >= 120L -> 4
+            elapsedSec >= 60L -> 3
+            elapsedSec >= 30L -> 2
+            else -> 1
+        }
+        if (bucket <= lastWatchtimeBucket) return
+        lastWatchtimeBucket = bucket
         watchtimeReported = true
-        val elapsedSec = (posMs / 1000L).coerceAtLeast(10L).toString()
+        val cpn = currentCpn
         val durSec = (durMs / 1000L).coerceAtLeast(1L).toString()
         scope.launch(Dispatchers.IO) {
             ytmClient.pingTrackingUrl(
                 watchUrl,
-                currentCpn,
+                cpn,
                 mapOf(
                     "st" to "0",
-                    "et" to elapsedSec,
-                    "cmt" to elapsedSec,
-                    "rt" to elapsedSec,
+                    "et" to elapsedSec.toString(),
+                    "cmt" to elapsedSec.toString(),
+                    "rt" to elapsedSec.toString(),
                     "len" to durSec,
                     "state" to "playing",
+                    "el" to "detailpage",
+                    "final" to "0",
+                ),
+            )
+        }
+    }
+
+    private fun reportCurrentWatchtimeFinal(state: String) {
+        if (watchtimeFinalSent) return
+        val s = settingsRepo.settings.value
+        if (s.incognitoMode || !s.syncHistoryToYtm) return
+        val watchUrl = currentTrackingInfo?.watchtimeUrl ?: return
+        val cpn = currentCpn
+        if (cpn.isBlank()) return
+        val durMs = _durationMs.value.coerceAtLeast(1000L)
+        val posMs = if (state == "ended") durMs else _positionMs.value.coerceAtLeast(1000L)
+        val elapsedSec = (posMs / 1000L).coerceAtLeast(1L)
+        val durSec = (durMs / 1000L).coerceAtLeast(1L)
+        watchtimeFinalSent = true
+        watchtimeReported = true
+        scope.launch(Dispatchers.IO) {
+            ytmClient.pingTrackingUrl(
+                watchUrl,
+                cpn,
+                mapOf(
+                    "st" to "0",
+                    "et" to elapsedSec.toString(),
+                    "cmt" to elapsedSec.toString(),
+                    "rt" to elapsedSec.toString(),
+                    "len" to durSec.toString(),
+                    "state" to state,
                     "el" to "detailpage",
                     "final" to "1",
                 ),
