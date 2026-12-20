@@ -336,7 +336,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             readyWv.evaluateJavaScript(js, completionHandler: nil)
 
             timeoutTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 14_000_000_000)
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
                 guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
                 let errMsg = "WebView player timed out (\(self.lastJsState))"
                 self.stop()
@@ -377,7 +377,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         wv.load(URLRequest(url: url))
 
         timeoutTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 14_000_000_000)
+            try? await Task.sleep(nanoseconds: 20_000_000_000)
             guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
             let errMsg = "WebView player timed out (\(self.lastJsState))"
             self.stop()
@@ -496,6 +496,15 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             if (initialSeekPending && v.readyState >= 2 && v.duration > initialSeekSec) {
               initialSeekPending = false;
               try { v.currentTime = initialSeekSec; } catch(e) {}
+            }
+            if (v.readyState === 1 && v.currentTime < 0.05 && window.__cadenceShouldPlay && !v.ended) {
+              window.__cadenceRs1Ticks = (window.__cadenceRs1Ticks || 0) + 1;
+              if (window.__cadenceRs1Ticks === 40) {
+                try { v.currentTime = 0.01; } catch(e) {}
+                try { v.play(); } catch(e) {}
+              }
+            } else if (v.readyState >= 2) {
+              window.__cadenceRs1Ticks = 0;
             }
             if (window.__cadenceShouldPlay && v.paused && !v.ended && v.play) {
               try { v.play(); } catch(e) {}

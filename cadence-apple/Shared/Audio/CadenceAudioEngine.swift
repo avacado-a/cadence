@@ -557,11 +557,17 @@ final class CadenceAudioEngine: ObservableObject {
             guard let self, self.isUsingWebViewPlayer else { return }
             let vid = self.currentTrack?.id ?? ""
             let step = self.webViewRetryStepByVideoId[vid] ?? 0
-            if !vid.isEmpty && step < 2 && msg.contains("timed out") {
+            if !vid.isEmpty && step < 3 && msg.contains("timed out") {
                 self.webViewRetryStepByVideoId[vid] = step + 1
-                let nextUrl = step == 0
-                    ? "https://www.youtube.com/embed/{videoId}?autoplay=1&playsinline=1&rel=0"
-                    : "https://music.youtube.com/watch?v={videoId}"
+                let nextUrl: String
+                switch step {
+                case 0:
+                    nextUrl = "https://www.youtube.com/watch?v={videoId}"
+                case 1:
+                    nextUrl = "https://www.youtube.com/embed/{videoId}?autoplay=1&playsinline=1&rel=0"
+                default:
+                    nextUrl = "https://m.youtube.com/watch?v={videoId}"
+                }
                 self.connectClient.sendDebugLog(
                     level: "warn",
                     category: "playback",
