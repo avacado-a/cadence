@@ -226,7 +226,7 @@ final class WebViewStreamResolver: NSObject, WKScriptMessageHandler, WKNavigatio
 }
 
 @MainActor
-final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
+final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private var webView: WKWebView?
     #if os(macOS)
     private var hostWindow: NSWindow?
@@ -238,6 +238,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
     private var hasReportedReady = false
     private var hasReportedEnded = false
     private var lastJsState: String = "no_message"
+    private var lastNavError: String = ""
     private var currentVideoId = ""
     private var adTicks = 0
     #if os(macOS)
@@ -245,6 +246,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
     #endif
     var onRemoteAction: ((String) -> Void)?
     var onSpectrum: (([Float], Float) -> Void)?
+    var onNavEvent: ((String, String) -> Void)?
 
     var onReady: ((Int) -> Void)?
     var onProgress: ((Int, Int, Bool) -> Void)?
@@ -336,9 +338,10 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             readyWv.evaluateJavaScript(js, completionHandler: nil)
 
             timeoutTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
                 guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
-                let errMsg = "WebView player timed out (\(self.lastJsState))"
+                let detail = self.lastNavError.isEmpty ? self.lastJsState : "\(self.lastJsState),navErr=\(self.lastNavError)"
+                let errMsg = "WebView player timed out (\(detail))"
                 self.stop()
                 self.onError?(errMsg)
             }
@@ -351,6 +354,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         hasReportedReady = false
         hasReportedEnded = false
         lastJsState = "no_message"
+        lastNavError = ""
         adTicks = 0
 
         let urlStr = (urlTemplate ?? "https://www.youtube.com/watch?v={videoId}").replacingOccurrences(of: "{videoId}", with: videoId)
@@ -377,9 +381,10 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         wv.load(URLRequest(url: url))
 
         timeoutTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            try? await Task.sleep(nanoseconds: 25_000_000_000)
             guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
-            let errMsg = "WebView player timed out (\(self.lastJsState))"
+            let detail = self.lastNavError.isEmpty ? self.lastJsState : "\(self.lastJsState),navErr=\(self.lastNavError)"
+            let errMsg = "WebView player timed out (\(detail))"
             self.stop()
             self.onError?(errMsg)
         }
@@ -530,15 +535,21 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         config.userContentController = ucc
 
         let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), configuration: config)
+        wv.navigationDelegate = self
 
         #if os(macOS)
+        // Keep the host window on-screen (behind other windows, click-through, 0.01 alpha)
+        // so macOS WindowServer/WebKit does NOT treat it as occluded and throttle MSE decoding.
+        let screenOrigin = NSScreen.main?.frame.origin ?? .zero
         let win = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: 320, height: 240),
+            contentRect: NSRect(x: screenOrigin.x, y: screenOrigin.y, width: 320, height: 240),
             styleMask: .borderless,
             backing: .buffered,
             defer: false
         )
         win.alphaValue = 0.01
+        win.ignoresMouseEvents = true
+        win.hasShadow = false
         win.isReleasedWhenClosed = false
         win.isExcludedFromWindowsMenu = true
         win.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle, .stationary]
@@ -583,6 +594,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         timeoutTask?.cancel()
         timeoutTask = nil
         if let wv = webView {
+            wv.navigationDelegate = nil
             wv.stopLoading()
             wv.configuration.userContentController.removeScriptMessageHandler(forName: "cadencePlayer")
             wv.loadHTMLString("", baseURL: nil)
@@ -593,6 +605,26 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         hostWindow = nil
         #endif
         webView = nil
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.webView else { return }
+        let msg = "\(error.localizedDescription)"
+        lastNavError = msg
+        onNavEvent?("did_fail", msg)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.webView else { return }
+        let msg = "\(error.localizedDescription)"
+        lastNavError = msg
+        onNavEvent?("did_fail_provisional", msg)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView === self.webView else { return }
+        lastNavError = "webcontent_terminated"
+        onNavEvent?("process_terminated", "WebContent process terminated")
     }
 
     #if os(macOS)
