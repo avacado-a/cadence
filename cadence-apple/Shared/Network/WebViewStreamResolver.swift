@@ -240,6 +240,9 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
     private var lastJsState: String = "no_message"
     private var currentVideoId = ""
     private var adTicks = 0
+    #if os(macOS)
+    private weak var videoContainer: NSView?
+    #endif
     var onRemoteAction: ((String) -> Void)?
     var onSpectrum: (([Float], Float) -> Void)?
 
@@ -367,6 +370,9 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         self.webView = wv
         #if os(macOS)
         self.hostWindow = win as? NSWindow
+        if let container = self.videoContainer {
+            mountWebView(wv, into: container)
+        }
         #endif
         wv.load(URLRequest(url: url))
 
@@ -579,6 +585,69 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         #endif
         webView = nil
     }
+
+    #if os(macOS)
+    func attachVideoContainer(_ container: NSView) {
+        self.videoContainer = container
+        if let wv = webView {
+            mountWebView(wv, into: container)
+        }
+    }
+
+    func detachVideoContainer() {
+        self.videoContainer = nil
+        guard let wv = webView else { return }
+        wv.evaluateJavaScript("""
+        (function() {
+          var s = document.getElementById('cadence-video-mode-css');
+          if (s) s.remove();
+        })();
+        """, completionHandler: nil)
+        wv.removeFromSuperview()
+        if let win = hostWindow {
+            wv.frame = NSRect(origin: .zero, size: win.contentLayoutRect.size)
+            wv.autoresizingMask = [.width, .height]
+            win.contentView = wv
+            win.orderBack(nil)
+        }
+    }
+
+    func reapplyVideoModeCss() {
+        guard videoContainer != nil, let wv = webView else { return }
+        wv.evaluateJavaScript("""
+        (function() {
+          if (document.getElementById('cadence-video-mode-css')) return;
+          var style = document.createElement('style');
+          style.id = 'cadence-video-mode-css';
+          style.textContent = 'html, body { background:#000 !important; overflow:hidden !important; } ' +
+            'video { position:fixed !important; inset:0 !important; width:100vw !important; height:100vh !important; object-fit:contain !important; background:#000 !important; z-index:2147483647 !important; } ' +
+            '#masthead-container, #secondary, #below, #comments, #guide, .ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-watermark, ytd-popup-container, tp-yt-paper-dialog { display:none !important; }';
+          (document.head || document.documentElement).appendChild(style);
+        })();
+        """, completionHandler: nil)
+    }
+
+    private func mountWebView(_ wv: WKWebView, into container: NSView) {
+        if let win = hostWindow, win.contentView === wv {
+            win.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
+        }
+        wv.removeFromSuperview()
+        wv.frame = container.bounds
+        wv.autoresizingMask = [.width, .height]
+        container.addSubview(wv)
+        wv.evaluateJavaScript("""
+        (function() {
+          if (document.getElementById('cadence-video-mode-css')) return;
+          var style = document.createElement('style');
+          style.id = 'cadence-video-mode-css';
+          style.textContent = 'html, body { background:#000 !important; overflow:hidden !important; } ' +
+            'video { position:fixed !important; inset:0 !important; width:100vw !important; height:100vh !important; object-fit:contain !important; background:#000 !important; z-index:2147483647 !important; } ' +
+            '#masthead-container, #secondary, #below, #comments, #guide, .ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-watermark, ytd-popup-container, tp-yt-paper-dialog { display:none !important; }';
+          (document.head || document.documentElement).appendChild(style);
+        })();
+        """, completionHandler: nil)
+    }
+    #endif
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "cadencePlayer",

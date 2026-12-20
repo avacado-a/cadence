@@ -1089,6 +1089,12 @@ struct SettingsView: View {
 
             Toggle("Lock-Screen Clock in Stage", isOn: $audioEngine.settings.stageShowLockScreenClock)
                 .onChange(of: audioEngine.settings.stageShowLockScreenClock) { _, _ in audioEngine.saveSettings() }
+
+            #if os(macOS)
+            Text("Shown on Stage Mode and Live Desktop Wallpaper. macOS blocks third-party apps from drawing over the system password lock screen.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            #endif
         }
     }
 

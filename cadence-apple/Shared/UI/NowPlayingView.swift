@@ -163,6 +163,11 @@ struct NowPlayingView: View {
         .sheet(isPresented: $showConnectSheet) {
             ConnectDevicesSheet(connectClient: connectClient, audioEngine: audioEngine, authStore: authStore)
         }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: .cadenceDetachVideoSurface)) { _ in
+            audioEngine.detachVideoContainer()
+        }
+        #endif
         #if os(iOS)
         .fullScreenCover(isPresented: $showStageMode) {
             KineticStageView(audioEngine: audioEngine, onClose: { showStageMode = false })
@@ -182,10 +187,64 @@ struct NowPlayingView: View {
         VStack(spacing: 18) {
             Spacer(minLength: 4)
             if let track = audioEngine.currentTrack {
+                #if os(macOS)
+                if audioEngine.isUsingWebViewPlayer {
+                    HStack(spacing: 0) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                audioEngine.isVideoMode = false
+                            }
+                        } label: {
+                            Text("Song")
+                                .font(.caption.weight(!audioEngine.isVideoMode ? .bold : .medium))
+                                .foregroundStyle(!audioEngine.isVideoMode ? .black : .white.opacity(0.75))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule().fill(!audioEngine.isVideoMode ? Color.white : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                audioEngine.isVideoMode = true
+                            }
+                        } label: {
+                            Text("Video")
+                                .font(.caption.weight(audioEngine.isVideoMode ? .bold : .medium))
+                                .foregroundStyle(audioEngine.isVideoMode ? .black : .white.opacity(0.75))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule().fill(audioEngine.isVideoMode ? Color.white : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(3)
+                    .background(Color.white.opacity(0.12), in: Capsule())
+                }
+
+                if audioEngine.isVideoMode && audioEngine.isUsingWebViewPlayer {
+                    CadenceMacVideoSurface(audioEngine: audioEngine)
+                        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                        .frame(maxWidth: embeddedInSidebar ? 300 : 480)
+                        .background(Color.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .shadow(color: primaryAccent.opacity(0.3), radius: 20, y: 8)
+                } else {
+                    CadenceArtworkView(urlString: track.highResThumbnailUrl ?? track.thumbnailUrl, cornerRadius: 20)
+                        .frame(maxWidth: embeddedInSidebar ? 240 : 310, maxHeight: embeddedInSidebar ? 240 : 310)
+                        .aspectRatio(1, contentMode: .fit)
+                        .shadow(color: primaryAccent.opacity(0.35), radius: 24, y: 10)
+                }
+                #else
                 CadenceArtworkView(urlString: track.highResThumbnailUrl ?? track.thumbnailUrl, cornerRadius: 20)
                     .frame(maxWidth: embeddedInSidebar ? 240 : 310, maxHeight: embeddedInSidebar ? 240 : 310)
                     .aspectRatio(1, contentMode: .fit)
                     .shadow(color: primaryAccent.opacity(0.35), radius: 24, y: 10)
+                #endif
 
                 VStack(spacing: 6) {
                     Text(track.title)
@@ -457,3 +516,33 @@ struct NowPlayingView: View {
         return String(format: "%d:%02d", totalSec / 60, totalSec % 60)
     }
 }
+
+#if os(macOS)
+private struct CadenceMacVideoSurface: NSViewRepresentable {
+    @ObservedObject var audioEngine: CadenceAudioEngine
+
+    func makeNSView(context: Context) -> NSView {
+        let container = NSView(frame: .zero)
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.black.cgColor
+        Task { @MainActor in
+            audioEngine.attachVideoContainer(container)
+        }
+        return container
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        Task { @MainActor in
+            audioEngine.attachVideoContainer(nsView)
+        }
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: ()) {
+        NotificationCenter.default.post(name: .cadenceDetachVideoSurface, object: nil)
+    }
+}
+
+extension Notification.Name {
+    static let cadenceDetachVideoSurface = Notification.Name("cadenceDetachVideoSurface")
+}
+#endif

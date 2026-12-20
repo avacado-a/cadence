@@ -409,6 +409,7 @@ final class CadenceAudioEngine: ObservableObject {
     @Published private(set) var downloadedIds: Set<String> = []
     @Published private(set) var isUsingStreamingPlayer: Bool = false
     @Published private(set) var isUsingWebViewPlayer: Bool = false
+    @Published var isVideoMode: Bool = false
     @Published var volume: Float = 1.0
     @Published var playbackError: String? = nil
     @Published var settings: AppSettings = AppSettings()
@@ -491,6 +492,16 @@ final class CadenceAudioEngine: ObservableObject {
         registerLifecycleObservers()
     }
 
+    #if os(macOS)
+    func attachVideoContainer(_ container: NSView) {
+        webViewPlayer.attachVideoContainer(container)
+    }
+
+    func detachVideoContainer() {
+        webViewPlayer.detachVideoContainer()
+    }
+    #endif
+
     private func wireWebViewPlayerCallbacks() {
         webViewPlayer.onReady = { [weak self] durMs in
             guard let self, self.isUsingWebViewPlayer else { return }
@@ -498,6 +509,11 @@ final class CadenceAudioEngine: ObservableObject {
             self.isBuffering = false
             self.isPlaying = true
             self.playbackError = nil
+            #if os(macOS)
+            if self.isVideoMode {
+                self.webViewPlayer.reapplyVideoModeCss()
+            }
+            #endif
             self.webViewAnchorTime = Date()
             self.startProgressTimer()
             self.updateNowPlayingInfo()
