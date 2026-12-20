@@ -306,12 +306,16 @@ class CadencePlaybackService : MediaLibraryService() {
                     player.play()
                 } else {
                     retryCountByTrack.remove(mediaId)
-                    Log.w("CadencePlayback", "Exhausted retries on $mediaId; skipping to next track")
-                    if (player.hasNextMediaItem()) {
+                    val isAutoAdvanceError = error.errorCode != PlaybackException.ERROR_CODE_IO_UNSPECIFIED &&
+                        error.errorCode != PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK
+                    if (isAutoAdvanceError && player.hasNextMediaItem()) {
+                        Log.w("CadencePlayback", "Exhausted retries on $mediaId; skipping to next track")
                         player.seekToNextMediaItem()
                         player.playWhenReady = true
                         player.prepare()
                         player.play()
+                    } else {
+                        Log.w("CadencePlayback", "Exhausted retries on $mediaId; stopping instead of skipping unresolved track")
                     }
                 }
             }
@@ -378,8 +382,11 @@ class CadencePlaybackService : MediaLibraryService() {
         val forceRefresh = selectedStreamsByTrack[videoId] == null || (retryCountByTrack[videoId] ?: 0) > 0
         val streams = runBlocking(Dispatchers.IO) {
             appContainer.streamResolver.resolve(videoId, forceRefresh = forceRefresh)
-                ?: appContainer.streamResolver.resolve(videoId, forceRefresh = true)
-        } ?: return dataSpec
+                ?: run {
+                    appContainer.streamResolver.clearFailedClients(videoId)
+                    appContainer.streamResolver.resolve(videoId, forceRefresh = true)
+                }
+        } ?: throw java.io.IOException("No playable stream resolved for $videoId")
 
         val periodBytes = if (settings.cellularCapPeriod != com.cadence.music.data.model.DataCapPeriod.OFF) {
             runBlocking(Dispatchers.IO) {

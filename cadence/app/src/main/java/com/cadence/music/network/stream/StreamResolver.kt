@@ -163,7 +163,8 @@ class StreamResolver(
                 }
             }
 
-            if (failed.size >= 4) {
+            if (failed.size >= 3) {
+                Log.w("StreamResolver", "Clearing ${failed.size} failed clients for $videoId after full miss")
                 failedClientsByTrack.remove(videoId)
             }
             null

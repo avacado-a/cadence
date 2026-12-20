@@ -433,7 +433,7 @@ final class CadenceAudioEngine: ObservableObject {
     private let webViewPlayer = WebViewAudioPlayer()
     private var webViewAnchorTime: Date = .distantPast
     private var webViewAnchorPosMs: Int = 0
-    private var webViewRetriedVideoIds: Set<String> = []
+    private var webViewRetryStepByVideoId: [String: Int] = [:]
     private var seekFrameOffset: AVAudioFramePosition = 0
     private var playbackGeneration = 0
     private var scheduleGeneration = 0
@@ -540,13 +540,17 @@ final class CadenceAudioEngine: ObservableObject {
         webViewPlayer.onError = { [weak self] msg in
             guard let self, self.isUsingWebViewPlayer else { return }
             let vid = self.currentTrack?.id ?? ""
-            if !vid.isEmpty && !self.webViewRetriedVideoIds.contains(vid) && msg.contains("timed out") {
-                self.webViewRetriedVideoIds.insert(vid)
+            let step = self.webViewRetryStepByVideoId[vid] ?? 0
+            if !vid.isEmpty && step < 2 && msg.contains("timed out") {
+                self.webViewRetryStepByVideoId[vid] = step + 1
+                let nextUrl = step == 0
+                    ? "https://www.youtube.com/embed/{videoId}?autoplay=1&playsinline=1&rel=0"
+                    : "https://music.youtube.com/watch?v={videoId}"
                 self.connectClient.sendDebugLog(
                     level: "warn",
                     category: "playback",
                     message: "webview_player_retry",
-                    meta: ["videoId": vid, "error": msg]
+                    meta: ["videoId": vid, "step": "\(step + 1)", "url": nextUrl, "error": msg]
                 )
                 self.isBuffering = true
                 self.webViewPlayer.clearPreloaded()
@@ -555,7 +559,7 @@ final class CadenceAudioEngine: ObservableObject {
                     startAtMs: self.positionMs,
                     volume: self.volume,
                     rate: self.settings.playbackSpeed,
-                    urlTemplate: "https://music.youtube.com/watch?v={videoId}"
+                    urlTemplate: nextUrl
                 )
                 return
             }

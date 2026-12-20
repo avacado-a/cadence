@@ -333,7 +333,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             readyWv.evaluateJavaScript(js, completionHandler: nil)
 
             timeoutTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                try? await Task.sleep(nanoseconds: 14_000_000_000)
                 guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
                 self.onError?("WebView player timed out (\(self.lastJsState))")
                 self.stop()
@@ -370,7 +370,7 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         wv.load(URLRequest(url: url))
 
         timeoutTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            try? await Task.sleep(nanoseconds: 14_000_000_000)
             guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
             self.onError?("WebView player timed out (\(self.lastJsState))")
             self.stop()
@@ -438,7 +438,12 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             if (skip) { try { skip.click(); } catch(e) {} }
             var ad = !!document.querySelector('.ad-showing');
             var v = document.querySelector('video');
-            if (!v) return;
+            if (!v) {
+              try {
+                window.webkit.messageHandlers.cadencePlayer.postMessage({ noVideo: true, href: location.href });
+              } catch(e) {}
+              return;
+            }
             if (!v.__cadenceEndedHooked) {
               v.__cadenceEndedHooked = true;
               v.addEventListener('ended', function() {
@@ -581,6 +586,11 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         }
         if let remoteAction = dict["remoteAction"] as? String {
             onRemoteAction?(remoteAction)
+            return
+        }
+        if dict["noVideo"] as? Bool == true {
+            let href = dict["href"] as? String ?? ""
+            lastJsState = "no_video:\(href.prefix(80))"
             return
         }
         if let fft = dict["fft"] as? [Double], fft.count == 32 {
