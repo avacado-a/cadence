@@ -433,6 +433,7 @@ final class CadenceAudioEngine: ObservableObject {
     private let webViewPlayer = WebViewAudioPlayer()
     private var webViewAnchorTime: Date = .distantPast
     private var webViewAnchorPosMs: Int = 0
+    private var webViewRetriedVideoIds: Set<String> = []
     private var seekFrameOffset: AVAudioFramePosition = 0
     private var playbackGeneration = 0
     private var scheduleGeneration = 0
@@ -534,10 +535,30 @@ final class CadenceAudioEngine: ObservableObject {
         }
         webViewPlayer.onEnded = { [weak self] in
             guard let self, self.isUsingWebViewPlayer else { return }
-            self.skipNext()
+            self.skipNext(naturalEnd: true)
         }
         webViewPlayer.onError = { [weak self] msg in
             guard let self, self.isUsingWebViewPlayer else { return }
+            let vid = self.currentTrack?.id ?? ""
+            if !vid.isEmpty && !self.webViewRetriedVideoIds.contains(vid) && msg.contains("timed out") {
+                self.webViewRetriedVideoIds.insert(vid)
+                self.connectClient.sendDebugLog(
+                    level: "warn",
+                    category: "playback",
+                    message: "webview_player_retry",
+                    meta: ["videoId": vid, "error": msg]
+                )
+                self.isBuffering = true
+                self.webViewPlayer.clearPreloaded()
+                self.webViewPlayer.load(
+                    videoId: vid,
+                    startAtMs: self.positionMs,
+                    volume: self.volume,
+                    rate: self.settings.playbackSpeed,
+                    urlTemplate: "https://music.youtube.com/watch?v={videoId}"
+                )
+                return
+            }
             self.isBuffering = false
             self.isPlaying = false
             self.playbackError = msg
@@ -546,7 +567,7 @@ final class CadenceAudioEngine: ObservableObject {
                 category: "playback",
                 message: "webview_player_failed",
                 meta: [
-                    "videoId": self.currentTrack?.id ?? "",
+                    "videoId": vid,
                     "error": msg,
                 ]
             )

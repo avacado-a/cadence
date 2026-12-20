@@ -237,7 +237,9 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
     private var timeoutTask: Task<Void, Never>?
     private var hasReportedReady = false
     private var hasReportedEnded = false
+    private var lastJsState: String = "no_message"
     private var currentVideoId = ""
+    private var adTicks = 0
     var onRemoteAction: ((String) -> Void)?
     var onSpectrum: (([Float], Float) -> Void)?
 
@@ -331,9 +333,9 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
             readyWv.evaluateJavaScript(js, completionHandler: nil)
 
             timeoutTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 18_000_000_000)
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
                 guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
-                self.onError?("WebView player timed out")
+                self.onError?("WebView player timed out (\(self.lastJsState))")
                 self.stop()
             }
             return
@@ -344,6 +346,8 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         currentVideoId = videoId
         hasReportedReady = false
         hasReportedEnded = false
+        lastJsState = "no_message"
+        adTicks = 0
 
         let urlStr = (urlTemplate ?? "https://www.youtube.com/watch?v={videoId}").replacingOccurrences(of: "{videoId}", with: videoId)
         guard let url = URL(string: urlStr) else {
@@ -366,9 +370,9 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         wv.load(URLRequest(url: url))
 
         timeoutTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 18_000_000_000)
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
             guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
-            self.onError?("WebView player timed out")
+            self.onError?("WebView player timed out (\(self.lastJsState))")
             self.stop()
         }
     }
@@ -457,8 +461,20 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
               v.muted = true;
               v.volume = 0;
               if (v.paused && v.play) { try { v.play(); } catch(e) {} }
+              try {
+                window.webkit.messageHandlers.cadencePlayer.postMessage({
+                  t: isFinite(v.currentTime) ? v.currentTime : 0,
+                  dur: isFinite(v.duration) ? v.duration : 0,
+                  rs: v.readyState || 0,
+                  paused: !!v.paused,
+                  ended: false,
+                  ad: true,
+                  err: v.error ? v.error.code : 0
+                });
+              } catch(e) {}
               return;
             }
+            try { v.preload = 'auto'; } catch(e) {}
             v.muted = (window.__cadenceTargetVol <= 0.001);
             v.volume = Math.max(0, Math.min(1, window.__cadenceTargetVol));
             if (Math.abs(v.playbackRate - window.__cadenceTargetRate) > 0.05) {
@@ -502,6 +518,8 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         )
         win.alphaValue = 0.01
         win.isReleasedWhenClosed = false
+        win.isExcludedFromWindowsMenu = true
+        win.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle, .stationary]
         win.contentView = wv
         win.orderBack(nil)
         return (wv, win)
@@ -578,6 +596,22 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         let ended = dict["ended"] as? Bool ?? false
         let ad = dict["ad"] as? Bool ?? false
         let err = dict["err"] as? Int ?? 0
+        lastJsState = "rs=\(rs),dur=\(Int(dur)),t=\(Int(t)),paused=\(paused),ad=\(ad),err=\(err)"
+
+        if ad && !hasReportedReady {
+            adTicks += 1
+            // Don't time out during pre-roll ads (extend up to ~60s while ad plays)
+            if adTicks % 25 == 0 && adTicks <= 500 {
+                timeoutTask?.cancel()
+                timeoutTask = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    guard let self, !Task.isCancelled, !self.hasReportedReady else { return }
+                    self.onError?("WebView player timed out (\(self.lastJsState))")
+                    self.stop()
+                }
+            }
+            return
+        }
 
         if err != 0 && !hasReportedReady {
             onError?("WebView media error (\(err))")
@@ -588,7 +622,8 @@ final class WebViewAudioPlayer: NSObject, WKScriptMessageHandler {
         let posMs = Int(max(0, t) * 1000.0)
         let durMs = Int(max(0, dur) * 1000.0)
 
-        if !hasReportedReady && rs >= 3 && dur > 0 && !ad && !ended {
+        let readyEnough = (rs >= 3) || (rs >= 2 && (!paused || t > 0.05))
+        if !hasReportedReady && readyEnough && dur > 0 && !ad && !ended {
             hasReportedReady = true
             timeoutTask?.cancel()
             timeoutTask = nil
