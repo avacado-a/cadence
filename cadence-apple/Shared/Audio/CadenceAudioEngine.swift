@@ -596,9 +596,26 @@ final class CadenceAudioEngine: ObservableObject {
                         videoId: vid,
                         forceRefresh: true
                     ), gen == self.playbackGeneration {
-                        self.startStreamingPlayback(format: resolved.audio, startAtMs: resumeMs, generation: gen)
-                        self.cacheStreamInBackground(videoId: vid, format: resolved.audio)
-                        return
+                        if resolved.audio.sourceClient == "IOS" {
+                            let cachedUrl = self.cacheDir.appendingPathComponent("\(vid).m4a")
+                            if await self.downloadFastRangeM4A(format: resolved.audio, to: cachedUrl),
+                               gen == self.playbackGeneration {
+                                self.enforceCacheLimit()
+                                await self.playLocalAudioFile(cachedUrl, startAtMs: resumeMs, generation: gen)
+                                self.prefetchUpcoming()
+                                return
+                            }
+                            self.connectClient.sendDebugLog(
+                                level: "warn",
+                                category: "stream",
+                                message: "fallback_range_download_failed",
+                                meta: ["videoId": vid, "sourceClient": resolved.audio.sourceClient]
+                            )
+                        } else {
+                            self.startStreamingPlayback(format: resolved.audio, startAtMs: resumeMs, generation: gen)
+                            self.cacheStreamInBackground(videoId: vid, format: resolved.audio)
+                            return
+                        }
                     }
                     guard gen == self.playbackGeneration else { return }
                     self.isBuffering = false
