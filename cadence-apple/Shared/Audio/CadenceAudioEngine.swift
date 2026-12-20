@@ -2097,7 +2097,9 @@ final class CadenceAudioEngine: ObservableObject {
         }
         connectClient.onReceiveRemoteCommand = { [weak self] cmd, posMs in
             switch cmd {
-            case "toggle_play": self?.togglePlayPause()
+            case "play": if self?.isPlaying == false { self?.togglePlayPause() }
+            case "pause": if self?.isPlaying == true { self?.togglePlayPause() }
+            case "toggle", "toggle_play": self?.togglePlayPause()
             case "next": self?.skipNext()
             case "prev": self?.skipPrevious()
             case "seek": if let posMs { self?.seekTo(ms: posMs) }

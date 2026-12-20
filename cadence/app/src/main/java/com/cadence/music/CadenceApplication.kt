@@ -169,7 +169,7 @@ class AppContainer(context: Context) {
             when (cmd) {
                 "play" -> if (!playbackController.isPlaying.value) playbackController.togglePlayPause()
                 "pause" -> if (playbackController.isPlaying.value) playbackController.togglePlayPause()
-                "toggle" -> playbackController.togglePlayPause()
+                "toggle", "toggle_play" -> playbackController.togglePlayPause()
                 "next" -> playbackController.skipNext()
                 "prev" -> playbackController.skipPrevious()
                 "seek" -> if (posMs != null) playbackController.seekTo(posMs)

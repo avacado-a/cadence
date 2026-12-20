@@ -19,6 +19,81 @@ struct Track: Identifiable, Codable, Hashable, Sendable {
     var likeStatus: LikeStatus = .indifferent
     var playlistSetVideoId: String? = nil
 
+    enum CodingKeys: String, CodingKey {
+        case id, title, artists, artistIds, album, albumId
+        case durationSeconds, durationMs, thumbnailUrl
+        case isVideo, likeStatus, playlistSetVideoId, setVideoId
+    }
+
+    init(
+        id: String,
+        title: String,
+        artists: [String],
+        artistIds: [String] = [],
+        album: String? = nil,
+        albumId: String? = nil,
+        durationSeconds: Int = 0,
+        thumbnailUrl: String? = nil,
+        isVideo: Bool = false,
+        likeStatus: LikeStatus = .indifferent,
+        playlistSetVideoId: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.artists = artists
+        self.artistIds = artistIds
+        self.album = album
+        self.albumId = albumId
+        self.durationSeconds = durationSeconds
+        self.thumbnailUrl = thumbnailUrl
+        self.isVideo = isVideo
+        self.likeStatus = likeStatus
+        self.playlistSetVideoId = playlistSetVideoId
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Unknown"
+        artists = (try? c.decode([String].self, forKey: .artists)) ?? []
+        artistIds = (try? c.decode([String].self, forKey: .artistIds)) ?? []
+        album = try? c.decodeIfPresent(String.self, forKey: .album)
+        albumId = try? c.decodeIfPresent(String.self, forKey: .albumId)
+        if let secs = try? c.decode(Int.self, forKey: .durationSeconds) {
+            durationSeconds = secs
+        } else if let ms = try? c.decode(Int64.self, forKey: .durationMs) {
+            durationSeconds = Int(max(0, ms / 1000))
+        } else {
+            durationSeconds = 0
+        }
+        thumbnailUrl = try? c.decodeIfPresent(String.self, forKey: .thumbnailUrl)
+        isVideo = (try? c.decode(Bool.self, forKey: .isVideo)) ?? false
+        if let raw = try? c.decode(String.self, forKey: .likeStatus),
+           let parsed = LikeStatus(rawValue: raw.uppercased()) {
+            likeStatus = parsed
+        } else {
+            likeStatus = .indifferent
+        }
+        playlistSetVideoId = (try? c.decodeIfPresent(String.self, forKey: .playlistSetVideoId))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .setVideoId))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(artists, forKey: .artists)
+        try c.encode(artistIds, forKey: .artistIds)
+        try c.encodeIfPresent(album, forKey: .album)
+        try c.encodeIfPresent(albumId, forKey: .albumId)
+        try c.encode(durationSeconds, forKey: .durationSeconds)
+        try c.encode(Int64(durationSeconds) * 1000, forKey: .durationMs)
+        try c.encodeIfPresent(thumbnailUrl, forKey: .thumbnailUrl)
+        try c.encode(isVideo, forKey: .isVideo)
+        try c.encode(likeStatus, forKey: .likeStatus)
+        try c.encodeIfPresent(playlistSetVideoId, forKey: .playlistSetVideoId)
+    }
+
     var artistDisplay: String {
         artists.isEmpty ? "Unknown Artist" : artists.joined(separator: ", ")
     }
@@ -484,4 +559,36 @@ struct ConnectHandoffState: Codable, Sendable {
     let positionMs: Int
     let isPlaying: Bool
     let queueSourceLabel: String
+
+    enum CodingKeys: String, CodingKey {
+        case currentTrack, queue, queueIndex, positionMs, isPlaying, queueSourceLabel
+    }
+
+    init(currentTrack: Track, queue: [Track], queueIndex: Int, positionMs: Int, isPlaying: Bool, queueSourceLabel: String) {
+        self.currentTrack = currentTrack
+        self.queue = queue
+        self.queueIndex = queueIndex
+        self.positionMs = positionMs
+        self.isPlaying = isPlaying
+        self.queueSourceLabel = queueSourceLabel
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedQueue = (try? c.decode([Track].self, forKey: .queue)) ?? []
+        let decodedIdx = (try? c.decode(Int.self, forKey: .queueIndex)) ?? 0
+        let safeIdx = decodedQueue.isEmpty ? 0 : max(0, min(decodedIdx, decodedQueue.count - 1))
+        if let explicit = try? c.decode(Track.self, forKey: .currentTrack) {
+            currentTrack = explicit
+        } else if !decodedQueue.isEmpty {
+            currentTrack = decodedQueue[safeIdx]
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .currentTrack, in: c, debugDescription: "Missing currentTrack and empty queue")
+        }
+        queue = decodedQueue.isEmpty ? [currentTrack] : decodedQueue
+        queueIndex = decodedQueue.isEmpty ? 0 : safeIdx
+        positionMs = (try? c.decode(Int.self, forKey: .positionMs)) ?? 0
+        isPlaying = (try? c.decode(Bool.self, forKey: .isPlaying)) ?? true
+        queueSourceLabel = (try? c.decode(String.self, forKey: .queueSourceLabel)) ?? "Cadence Connect"
+    }
 }

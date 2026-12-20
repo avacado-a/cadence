@@ -18,6 +18,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -265,9 +267,13 @@ class CadenceConnectClient(
                 _devices.value = parsed
             }
             "handoff" -> {
-                val stateEl = obj["state"] ?: return
-                val state = runCatching { json.decodeFromJsonElement(ConnectHandoffState.serializer(), stateEl) }.getOrNull()
-                    ?: return
+                val stateEl = obj["state"]?.jsonObject ?: return
+                val normalized = normalizeHandoffJson(stateEl)
+                val state = runCatching { json.decodeFromJsonElement(ConnectHandoffState.serializer(), normalized) }.getOrNull()
+                    ?: run {
+                        android.util.Log.w("CadenceConnect", "Failed to decode handoff state: $stateEl")
+                        return
+                    }
                 scope.launch(Dispatchers.Main) {
                     onReceiveHandoff?.invoke(state)
                 }
@@ -297,9 +303,61 @@ class CadenceConnectClient(
         ws.send(payload.toString())
     }
 
+    private fun normalizeTrackJson(el: JsonElement): JsonElement {
+        val obj = el.jsonObject
+        return buildJsonObject {
+            obj.forEach { (k, v) ->
+                if (k == "thumbnailUrl" && v is JsonNull) {
+                    put(k, "")
+                } else {
+                    put(k, v)
+                }
+            }
+            if (!obj.containsKey("durationMs") || obj["durationMs"] is JsonNull) {
+                val secs = obj["durationSeconds"]?.jsonPrimitive?.longOrNull ?: 0L
+                put("durationMs", secs * 1000L)
+            }
+            if (!obj.containsKey("thumbnailUrl")) {
+                put("thumbnailUrl", "")
+            }
+        }
+    }
+
+    private fun normalizeHandoffJson(stateObj: JsonObject): JsonObject = buildJsonObject {
+        stateObj.forEach { (k, v) ->
+            when (k) {
+                "queue" -> {
+                    val arr = (v as? JsonArray)?.map { normalizeTrackJson(it) } ?: emptyList()
+                    put("queue", kotlinx.serialization.json.JsonArray(arr))
+                }
+                "currentTrack" -> put("currentTrack", normalizeTrackJson(v))
+                else -> put(k, v)
+            }
+        }
+    }
+
     fun sendHandoff(targetDeviceId: String, state: ConnectHandoffState) {
         val ws = webSocket ?: return
-        val stateJson = json.encodeToJsonElement(ConnectHandoffState.serializer(), state)
+        val baseState = json.encodeToJsonElement(ConnectHandoffState.serializer(), state).jsonObject
+        val idx = state.queueIndex.coerceIn(0, (state.queue.size - 1).coerceAtLeast(0))
+        val enrichedQueue = baseState["queue"]?.jsonArray?.map { item ->
+            val obj = item.jsonObject
+            buildJsonObject {
+                obj.forEach { (k, v) -> put(k, v) }
+                if (!obj.containsKey("durationSeconds")) {
+                    put("durationSeconds", (obj["durationMs"]?.jsonPrimitive?.longOrNull ?: 0L) / 1000L)
+                }
+            }
+        } ?: emptyList()
+        val stateJson = buildJsonObject {
+            baseState.forEach { (k, v) ->
+                if (k == "queue") put("queue", kotlinx.serialization.json.JsonArray(enrichedQueue))
+                else put(k, v)
+            }
+            if (enrichedQueue.isNotEmpty() && !baseState.containsKey("currentTrack")) {
+                put("currentTrack", enrichedQueue[idx])
+            }
+        }
         val payload = buildJsonObject {
             put("type", "handoff")
             put("targetDeviceId", targetDeviceId)
